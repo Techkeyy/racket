@@ -1,0 +1,58 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gno:
+    runs-on: ubuntu-latest
+    env:
+      GNO_VERSION: v1.8.1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Gno tools
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/gnolang/gno/master/misc/install.sh -o "$RUNNER_TEMP/install.sh"
+          bash "$RUNNER_TEMP/install.sh" --version "$GNO_VERSION"
+          echo "$HOME/.gno/bin" >> "$GITHUB_PATH"
+
+      - name: gno test
+        run: |
+          export PATH="$HOME/.gno/bin:$PATH"
+          cd gno && gno test ./...
+
+      - name: gno lint
+        run: |
+          export PATH="$HOME/.gno/bin:$PATH"
+          cd gno && gno lint ./...
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: node test
+        run: node --test "web/test/**/*.test.js"
+
+  reference:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: vectors
+        run: python reference/test_vectors.py

@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Racket deploy</title>
+<style>
+  body { font: 15px/1.45 system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; color: #111; }
+  h1 { font-size: 1.4rem; }
+  table { border-collapse: collapse; width: 100%; margin: .5rem 0 1rem; }
+  td, th { border-bottom: 1px solid #ddd; padding: .35rem .5rem; text-align: left; vertical-align: top; }
+  code, pre { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  pre { background: #f5f5f5; padding: .6rem; white-space: pre-wrap; word-break: break-all; }
+  button { font: inherit; padding: .45rem .9rem; margin: .2rem .3rem .2rem 0; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .warn { background: #fff4e5; border: 1px solid #e0a040; padding: .6rem; margin: .8rem 0; }
+  .bad { color: #a00000; font-weight: bold; }
+  .ok { color: #106010; font-weight: bold; }
+  fieldset { border: 1px solid #ccc; margin: 1rem 0; padding: .6rem 1rem; }
+</style>
+</head>
+<body>
+<h1>Racket: deploy to Gno.land</h1>
+<p>Signing happens in your Adena wallet. This page never sees a private key.</p>
+
+<fieldset>
+  <legend>Network</legend>
+  <label><input type="radio" name="net" value="onyx-1" checked>
+    onyx-1 (testnet) &mdash; <code>https://rpc.onyx.testnets.gno.land:443</code></label><br>
+  <label><input type="radio" name="net" value="gnoland-1">
+    <strong>gnoland-1 &mdash; Mainnet, permanent</strong> &mdash; <code>https://rpc.gno.land:443</code>
+    <span class="bad">Deployed code and its deposit cannot be undone.</span></label>
+</fieldset>
+
+<fieldset>
+  <legend>Owner</legend>
+  <div>Owner address: <code id="owner"></code></div>
+  <div>Connected Adena account: <code id="connected">not connected</code></div>
+  <button id="connect">Connect Adena</button>
+</fieldset>
+
+<h2>Packages</h2>
+<div id="packages">Loading bundle...</div>
+<div>Total estimated deposit: <strong id="total">-</strong> (100 ugnot per byte)</div>
+
+<h2>Deploy</h2>
+<p>Deploy the physics package first. The realm button unlocks after the physics transaction returns success.</p>
+<button id="deployP" disabled>1. Deploy physics package</button>
+<button id="deployR" disabled>2. Deploy realm</button>
+
+<h2>Status</h2>
+<button id="status">Check status</button>
+<pre id="log"></pre>
+<div id="statusOut"></div>
+
+<script>
+const RPC = {
+  "onyx-1": "https://rpc.onyx.testnets.gno.land:443",
+  "gnoland-1": "https://rpc.gno.land:443",
+};
+const DEPOSIT_PER_BYTE = 100;
+let bundle = null;
+let connectedAddress = null;
+let physicsDone = false;
+
+const $ = (id) => document.getElementById(id);
+const net = () => document.querySelector('input[name="net"]:checked').value;
+const log = (msg) => { $("log").textContent += msg + "\n"; };
+const bytesOf = (s) => new TextEncoder().encode(s).length;
+
+function pkgOf(kind) {
+  // physics is the /p/ package, realm is the /r/ package
+  return bundle.packages.find((p) => p.path.includes(kind));
+}
+
+function depositFor(pkg) {
+  return pkg.files.reduce((n, f) => n + bytesOf(f.body), 0) * DEPOSIT_PER_BYTE;
+}
+
+function renderPackages() {
+  const box = $("packages");
+  box.textContent = "";
+  let total = 0;
+  for (const p of bundle.packages) {
+    const size = p.files.reduce((n, f) => n + bytesOf(f.body), 0);
+    total += depositFor(p);
+    const h = document.createElement("h3");
+    h.textContent = `${p.name} (${p.path})`;
+    box.appendChild(h);
+    const t = document.createElement("table");
+    t.innerHTML = "<tr><th>File</th><th>Bytes</th></tr>";
+    for (const f of p.files) {
+      const tr = document.createElement("tr");
+      const a = document.createElement("td"); a.textContent = f.name;
+      const b = document.createElement("td"); b.textContent = bytesOf(f.body);
+      tr.append(a, b); t.appendChild(tr);
+    }
+    box.appendChild(t);
+    const info = document.createElement("div");
+    info.textContent = `Package size ${size} bytes, deposit ${depositFor(p)} ugnot`;
+    box.appendChild(info);
+  }
+  $("total").textContent = total + " ugnot";
+}
+
+async function loadBundle() {
+  const r = await fetch("/bundle.json", { cache: "no-store" });
+  bundle = await r.json();
+  $("owner").textContent = bundle.owner;
+  renderPackages();
+}
+
+function chainId() { return net(); }
+
+function refreshButtons() {
+  const ready = connectedAddress !== null && connectedAddress === bundle.owner;
+  $("deployP").disabled = !ready || physicsDone;
+  $("deployR").disabled = !ready || !physicsDone;
+}
+
+$("connect").onclick = async () => {
+  try {
+    if (!window.adena) { log("Adena not found. Install it from https://adena.app/ and reload."); return; }
+    const est = await adena.AddEstablish("Racket", [chainId()]);
+    log("AddEstablish: " + JSON.stringify(est));
+    const acct = await adena.GetAccount();
+    log("GetAccount: " + JSON.stringify(acct));
+    const addr = acct && acct.data && acct.data.address;
+    connectedAddress = addr || null;
+    $("connected").textContent = addr || "unknown";
+    if (addr && addr !== bundle.owner) {
+      $("connected").innerHTML = "";
+      const s = document.createElement("span");
+      s.className = "bad";
+      s.textContent = `${addr} is not the owner. Switch Adena to ${bundle.owner}.`;
+      $("connected").appendChild(s);
+      connectedAddress = null;
+    }
+  } catch (e) {
+    log("Connect error: " + (e && e.message ? e.message : JSON.stringify(e)));
+  }
+  refreshButtons();
+};
+
+async function deploy(pkg, which) {
+  if (!pkg) { log("package not found in bundle"); return; }
+  if (connectedAddress !== bundle.owner) { log("Refused: connected address is not the owner."); return; }
+  const n = net();
+  if (n === "gnoland-1" && !confirm(`Deploy ${pkg.path} to gnoland-1 MAINNET? This is permanent.`)) return;
+  const msg = {
+    type: "/vm.m_addpkg",
+    value: {
+      creator: bundle.owner,
+      send: "",
+      max_deposit: "",
+      package: { name: pkg.name, path: pkg.path, files: pkg.files.map((f) => ({ name: f.name, body: f.body })) },
+    },
+  };
+  log(`${which}: sending ${pkg.path} on ${n} (deposit ${depositFor(pkg)} ugnot)`);
+  let res;
+  try {
+    res = await adena.DoContract(
+      { messages: [msg], networkInfo: { chainId: n, rpcUrl: RPC[n] } },
+      { withNotification: true, isVisibleResult: true }
+    );
+  } catch (e) {
+    res = e;
+  }
+  log(`${which} result: ${JSON.stringify(res, null, 2)}`);
+  if (res && res.status === "success" && res.data && res.data.hash) {
+    log(`${which} hash: ${res.data.hash}`);
+    log("Sent. The package is live only after the network approves it; checking until then.");
+    pollLive();
+  } else {
+    log(`${which} did not succeed.`);
+  }
+  refreshButtons();
+}
+
+$("deployP").onclick = () => deploy(pkgOf("/p/"), "physics");
+$("deployR").onclick = () => deploy(pkgOf("/r/"), "realm");
+
+// Query vm/qfile over ABCI JSON-RPC. Live means the query returned data without error.
+async function qfile(rpc, path) {
+  const body = {
+    jsonrpc: "2.0", id: 1, method: "abci_query",
+    params: { path: "vm/qfile", data: btoa(path) },
+  };
+  const r = await fetch(rpc, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  const j = await r.json();
+  const resp = (j.result && j.result.response) || {};
+  const base = resp.ResponseBase || resp;
+  const err = base.Error || (base.code && base.code !== 0 ? base.code : null);
+  const data = base.Data || base.value || "";
+  return { live: !err && !!data, log: base.log || base.Log || JSON.stringify(j.error || j.result || j) };
+}
+
+async function checkStatus() {
+  const n = net();
+  const out = $("statusOut");
+  out.textContent = "checking " + n + "...";
+  const rows = [];
+  physicsDone = false;
+  for (const p of bundle.packages) {
+    try {
+      const s = await qfile(RPC[n], p.path);
+      if (p.path.includes("/p/")) physicsDone = s.live;
+      rows.push(`${p.path}: ${s.live ? "LIVE" : "not live"}  (${s.log})`);
+    } catch (e) {
+      rows.push(`${p.path}: query failed: ${e.message}`);
+    }
+  }
+  out.textContent = rows.join("\n");
+  refreshButtons();
+}
+async function pollLive() {
+  for (let i = 0; i < 20; i++) {
+    await checkStatus();
+    if (!$("statusOut").textContent.includes("not live")) return;
+    await new Promise((s) => setTimeout(s, 6000));
+  }
+}
+$("status").onclick = checkStatus;
+for (const el of document.querySelectorAll('input[name="net"]')) el.onchange = () => { physicsDone = false; refreshButtons(); checkStatus(); };
+
+loadBundle().then(checkStatus).catch((e) => { $("packages").textContent = "Could not load /bundle.json: " + e.message; });
+</script>
+</body>
+</html>
