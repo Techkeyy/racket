@@ -1,4 +1,4 @@
-// Racket web app settings. Edit the realm paths once the realm is deployed.
+// Where the web app finds the realm. Open the page with ?net=mainnet or ?net=local to switch.
 export const CONFIG = {
   defaultNetwork: "onyx",
   networks: {

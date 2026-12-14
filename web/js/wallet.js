@@ -1,7 +1,5 @@
 // Signing a room with the Adena wallet: AddEstablish, then DoContract with /vm.m_call to Build.
 // The wallet object is passed in so the flow can be tested without a real wallet.
-import { CONFIG } from "../config.js";
-
 export function gnowebPath(net) {
   return net.realm.replace(/^gno\.land/, "");
 }
@@ -147,5 +145,3 @@ export async function peekAccount(adena) {
   }
   return null;
 }
-
-export { CONFIG };

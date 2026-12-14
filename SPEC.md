@@ -55,4 +55,4 @@ Wire format of ramps: `12,20,60,30,0;40,50,80,44,1`. One canonical form: no spac
 | Nobody can change a finished room, not even us | no function mutates a stored room except its child list |
 | A nasty room can't end the run | any room can be a parent |
 
-Limits to disclose: the rules prove a room works, not that it is good. One person with many wallets can raise a branch's score. No money follows from it.
+Known limits: the rules prove a room works, not that it is good. One person with many wallets can raise a branch's score. No money follows from it.

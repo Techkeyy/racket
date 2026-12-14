@@ -1,6 +1,6 @@
 // Bells: three fixed targets per room. The marble rings a bell by passing through it.
 // Whole numbers only, so the chain hangs exactly the same bells.
-import { simulate, S, RULES } from "./marble.js";
+import { simulate, RULES } from "./marble.js";
 
 export const LAYOUTS = 3; // sets of bells to choose from under one parent
 const BANDS = [[17, 27], [34, 45], [52, 63]]; // one bell high, one in the middle, one low

@@ -8,7 +8,7 @@ import { createReferee } from "./referee.js";
 import { createPage } from "./page.js";
 import { createRoom } from "./room.js";
 import { createGuide } from "./guide.js";
-import { builderColor, shortAddr, skinFor, THEME } from "./draw.js";
+import { builderColor, shortAddr, skinFor } from "./draw.js";
 import { RULES } from "./marble.js";
 import { bellsFor, LAYOUTS } from "./bells.js";
 import { roomThumb, stamp } from "./svg.js";
@@ -23,7 +23,7 @@ const net = CONFIG.networks[netKey];
 const isDemo = params.get("demo") === "1";
 // the fixture is only loaded when the visitor asks for ?demo=1
 const backend = isDemo ? (await import("./demo.js")).demoBackend() : rpcBackend(net);
-const roomParam = params.has("room") && /^\d+$/.test(params.get("room")) ? Number(params.get("room")) : null;
+const roomParam = /^\d{1,9}$/.test(params.get("room")) ? Number(params.get("room")) : null;
 const DROP = { id: 0, depth: 0, score: 0, exit: [51200, 0, 0, 0], children: [] };
 
 function h(tag, attrs, ...kids) {
@@ -224,6 +224,11 @@ async function load(targetRoom = roomParam, { replayNew = false } = {}) {
   try {
     const [lines, stats] = await Promise.all([backend.run(targetRoom == null ? -1 : targetRoom, CONFIG.runLimit + 1), backend.stats()]);
     if (seq !== loadSeq) return;
+    if (!lines.length && targetRoom != null) {
+      await load(null);
+      if (S.stats) showBanner(`There is no room ${targetRoom} yet, so this is the main run.`, "info");
+      return;
+    }
     if (!lines.length) throw new ChainError("The chain returned an empty run.", "bad-data");
     const ordered = lines.slice().reverse();
     S.offline = "";

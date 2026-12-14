@@ -61,12 +61,6 @@ export function parseQevalString(data) {
   throw new ChainError("The chain answered in a shape this page does not understand.", "bad-data", s.slice(0, 200));
 }
 
-export function parseQevalInt(data) {
-  const m = data.trim().match(/^\(\s*(-?\d+)\s+int\s*\)$/);
-  if (!m) throw new ChainError("The chain answered in a shape this page does not understand.", "bad-data", data.slice(0, 200));
-  return Number(m[1]);
-}
-
 // ---- Run() lines ----
 
 export function parseRunLine(line) {

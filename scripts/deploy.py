@@ -14,7 +14,7 @@ import re
 import sys
 import urllib.parse
 
-PLACEHOLDER = "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5"
+REPO_OWNER = "g1xl2gp6v82f6a3hsgeghtlqnj0hl7jlmy6dugkp"
 ADDRESS_RE = re.compile(r"^g1[a-z0-9]{38}$")
 PACKAGE_DIRS = ["p/marble", "r/racket"]  # physics first, realm second
 HOST = "127.0.0.1"
@@ -37,7 +37,7 @@ def read_package(gno_dir, rel, owner):
     for f in sorted(d.iterdir(), key=lambda p: p.name):
         if not f.is_file() or not is_package_file(f.name):
             continue
-        body = f.read_text(encoding="utf-8").replace(PLACEHOLDER, owner)
+        body = f.read_text(encoding="utf-8").replace(REPO_OWNER, owner)  # a copy of your own lives under your own address
         files.append({"name": f.name, "body": body})
     gnomod = [f for f in files if f["name"] == "gnomod.toml"]
     if not gnomod:

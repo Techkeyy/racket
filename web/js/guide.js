@@ -133,6 +133,7 @@ export function createGuide({ builder, onStart, onEnd, onWin }) {
     },
     stop,
     start(parentId) {
+      at = 0; // open from here on, so the empty lesson board is not taken for the visitor's own ramps
       onStart();
       builder.open({ start: LESSON.start, bells: LESSON.bells, ramps: [], skin: skinFor(parentId), color: "#FF5A2B", ghost: false, locked: true });
       game.classList.add("guiding");

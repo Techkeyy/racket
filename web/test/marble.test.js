@@ -160,10 +160,24 @@ test("chain: room 0 has no ramps or builder", () => {
   assert.deepEqual(r.children, [1]);
 });
 
-import { LESSON, STEPS } from "../js/guide.js";
+import { LESSON, STEPS, createGuide } from "../js/guide.js";
 
 test("preview: no ramps ring nothing, then each step rings one more bell", () => {
   const rung = STEPS.map((s) => simulate(LESSON.start, s.ramps, { bells: LESSON.bells }).rings.filter((r) => r >= 0).length);
   assert.deepEqual(rung, [0, 1, 2, 3, 3]);
   assert.ok(STEPS.every((s) => s.ramps.every((r) => !rampProblem(r))));
+});
+
+test("preview: its board never counts as the visitor's own ramps", () => {
+  const node = () => ({ style: {}, classList: { add() {}, remove() {}, toggle() {} }, children: [], append() {}, addEventListener() {}, focus() {} });
+  globalThis.document = { getElementById: node, createElement: node };
+  globalThis.requestAnimationFrame = () => {};
+  const openWhenDrawn = [];
+  const builder = { open: () => openWhenDrawn.push(guide.open), lesson: () => openWhenDrawn.push(guide.open) };
+  const guide = createGuide({ builder, onStart() {}, onEnd() {}, onWin() {} });
+  guide.start(0);
+  assert.deepEqual(openWhenDrawn, [true, true]);
+  guide.stop();
+  assert.equal(guide.open, false);
+  delete globalThis.document;
 });

@@ -1,6 +1,6 @@
 // The run: one tall continuous canvas, the marble rolling through rooms built by strangers.
 // Rooms are simulated client-side with marble.js from the parent's exit state.
-import { simulate, S } from "./marble.js";
+import { simulate } from "./marble.js";
 import { createFx } from "./fx.js";
 import { THEME, drawBell, builderColor, shortAddr, drawRamp, drawMarble, pathPoint, rampLenUnits, prefersReducedMotion, skinFor } from "./draw.js";
 
