@@ -23,6 +23,11 @@ jobs:
           bash "$RUNNER_TEMP/install.sh" --version "$GNO_VERSION"
           echo "$HOME/.gno/bin" >> "$GITHUB_PATH"
 
+      - name: Fetch the Gno standard library, which the tests import
+        run: |
+          git clone --quiet --depth 1 --branch "$GNO_VERSION" https://github.com/gnolang/gno.git "$RUNNER_TEMP/gno"
+          echo "GNOROOT=$RUNNER_TEMP/gno" >> "$GITHUB_ENV"
+
       - name: gno test
         run: |
           export PATH="$HOME/.gno/bin:$PATH"
