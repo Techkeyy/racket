@@ -482,9 +482,9 @@ export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
     ctx.stroke();
     ctx.fillStyle = THEME.ink;
     ctx.font = '700 17px "Inter", system-ui, sans-serif';
-    ctx.textAlign = "center";
+    ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText("Drag to draw a ramp", 50 * s, 58 * s);
+    ctx.fillText("Drag to draw a ramp", 3 * s, 71.6 * s); // below the ramps and bells, so it never covers one
     ctx.restore();
   }
 

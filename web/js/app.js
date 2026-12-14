@@ -48,7 +48,7 @@ function urlFor({ room } = {}) {
 
 // ---- state ----
 // offline holds the reason when the chain can't be read: the first room can still be practised
-const S = { rooms: [], origin: null, stats: null, focus: null, parent: null, layout: 0, offline: "", active: "", paused: false, solvedWith: 0, fewest: {} };
+const S = { rooms: [], origin: null, stats: null, focus: null, parent: null, layout: 0, offline: "", active: "", paused: false, solvedWith: 0 };
 
 // ---- sound ----
 const sound = createSound();
@@ -306,18 +306,21 @@ function saveDraft(parentId, layout, ramps) {
 }
 
 // the fewest ramps each layout needs, worked out in the background
-let worker = null;
+let workers = [];
 function findFewest(parent) {
-  if (worker) worker.terminate();
-  S.fewest = {};
+  workers.forEach((w) => w.terminate());
+  workers = [];
   if (!window.Worker) return;
-  worker = new Worker(new URL("./par-worker.js", import.meta.url), { type: "module" });
-  worker.onmessage = ({ data }) => {
-    S.fewest[data.key] = data.ramps;
-    const small = $("layouts").querySelector(`[data-layout="${data.key}"] small`);
-    if (small) small.textContent = data.ramps ? `${plural(data.ramps, "ramp")} can do it` : "a tough one";
-  };
-  for (let i = 0; i < LAYOUTS; i++) worker.postMessage({ key: i, start: parent.exit, bells: bellsFor(parent.id, i) });
+  for (let i = 0; i < LAYOUTS; i++) {
+    const w = new Worker(new URL("./par-worker.js", import.meta.url), { type: "module" });
+    w.onmessage = ({ data }) => {
+      const small = $("layouts").querySelector(`[data-layout="${data.key}"] small`);
+      if (small) small.textContent = data.ramps ? `${plural(data.ramps, "ramp")} can do it` : "a tough one";
+      w.terminate();
+    };
+    w.postMessage({ key: i, start: parent.exit, bells: bellsFor(parent.id, i) });
+    workers.push(w);
+  }
 }
 
 function renderLayouts(parent) {
