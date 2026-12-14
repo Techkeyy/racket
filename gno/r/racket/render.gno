@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	homeRooms  = 10  // how many rooms the main page rolls through
+	homeRooms  = 4   // how many rooms the main page rolls through
 	roomHeight = 750 // one room in the picture, in tenths of a unit
 	segmentMS  = 40  // how long the marble takes over each segment of its path
 )
@@ -36,7 +36,8 @@ func home() string {
 	out := "# Racket\n\n" +
 		"One endless marble run, built one room at a time by strangers. The chain rolls the marble " +
 		"through every room before it keeps it, and refuses the rooms that don't work. " +
-		"Every plank plays a note, so the run makes a racket.\n\n"
+		"Every plank plays a note, so the run makes a racket.\n\n" +
+		"**[Build the next room, with sound](" + webLink() + ")**\n\n"
 	if tip == 0 {
 		out += "**The run is empty.** Be the first to build a room.\n\n"
 	} else {
@@ -49,7 +50,7 @@ func home() string {
 
 func howToBuild() string {
 	return "## Build the next room\n\n" +
-		"Place the planks in the [web builder](" + WebURL + "/?chain=" + runtime.ChainID() + "), which previews the marble with the same physics " +
+		"Place the planks in the [web builder](" + webLink() + "), which previews the marble with the same physics " +
 		"the chain runs, or call `Build(parent, planks)` on this realm yourself. " +
 		"Anyone can build under any room, so every room is a place to branch.\n\n" +
 		"- 3 to 8 planks, each `x1,y1,x2,y2,k`: x 0 to 100, y 10 to 68, length 8 to 60, " +
@@ -78,7 +79,7 @@ func roomPage(id int) string {
 		"Planks: `" + r.Planks + "`\n\n" +
 		"Built on it: " + links(r.Children) + "\n\n" +
 		"## The run ending here\n\n" + runView(id) +
-		"\n[Build on this room](" + WebURL + "/?chain=" + runtime.ChainID() + "&room=" + itoa(id) + ") or [see the main run](" + realmPath() + ")\n"
+		"\n[Build on this room](" + webLink() + "&room=" + itoa(id) + ") or [see the main run](" + realmPath() + ")\n"
 }
 
 // runView is the picture and list of the last rooms of the run that ends at room id (not the drop).
@@ -170,6 +171,9 @@ func links(ids []int) string {
 	}
 	return strings.Join(parts, ", ")
 }
+
+// webLink opens the web builder on the chain this realm lives on.
+func webLink() string { return WebURL + "/?chain=" + runtime.ChainID() }
 
 // realmPath is this realm's address on gnoweb, whichever address it was deployed at.
 func realmPath() string {

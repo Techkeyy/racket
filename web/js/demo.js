@@ -36,7 +36,7 @@ export function demoBackend() {
       return path(from === -1 ? tip : from, limit).map((r) => ({ ...r, children: r.children.slice() }));
     },
     async stats() {
-      return { rooms: rooms.length - 1, tip, builders: new Set(rooms.slice(1).map((r) => r.builder)).size };
+      return { rooms: rooms.length, tip, builders: new Set(rooms.slice(1).map((r) => r.builder)).size };
     },
     async check(parent, text) {
       return problem(parent, text) || "ok";

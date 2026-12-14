@@ -23,7 +23,7 @@ Wire format of planks: `12,20,60,30,0;40,50,80,44,1`. One canonical form: no spa
 ## Realm
 
 - Room 0 is the drop: no planks, no builder, exit state x = 50 units, y = 0, vx = vy = 0. Created in `init`.
-- `Build(cur realm, parent int, planks string) int`: parses, simulates, stores, emits an event, returns the new id. Panics with a short human sentence when refused. Callable by user accounts only. Holds no coins and has no admin: nobody, including the deployer, can change or remove a room.
+- `Build(cur realm, parent int, planks string) int`: refuses attached coins, parses, simulates, stores, emits an event, returns the new id. Panics with a short human sentence when refused. Callable by user accounts only. Holds no coins and has no admin: nobody, including the deployer, can change or remove a room.
 - Anyone may build under any existing room, so a nasty room can never block the run.
 - `depth = parent.depth + 1`. `score = parent.score + 1` if the builder differs from the parent's builder, otherwise `parent.score`. Room 0 has score 0.
 - **Main run:** the new room becomes the tip if `parent == tip` or `score > tip.score`. O(1). Extending the tip always advances it; a branch takes over only when more hands have been passed the marble.
@@ -31,7 +31,7 @@ Wire format of planks: `12,20,60,30,0;40,50,80,44,1`. One canonical form: no spa
 - `Run(tip, limit int) string`: the path from `tip` upward (tip -1 = main tip), newest first, at most `limit` rooms (cap 50). One line per room:
   `id|parent|depth|score|builder|x,y,vx,vy|steps|planks|children` where `x,y,vx,vy` is the exit state and `children` is a comma list of ids.
 - `Stats() string`: `rooms|tip|builders`.
-- `Render(path)`: `""` shows the main run's last 10 rooms with the marble rolling (animated SVG), counts, builders with links, how to build, and link to the web builder. `room/<id>` shows one room, its builder, its parent, its children, and the run ending there. Unknown paths give a helpful message, never a panic.
+- `Render(path)`: `""` shows the main run's last 4 rooms, under a link to the web builder, with the marble rolling (animated SVG), counts, builders with links, how to build, and link to the web builder. `room/<id>` shows one room, its builder, its parent, its children, and the run ending there. Unknown paths give a helpful message, never a panic.
 - The SVG path for a room is computed once in `Build` and stored compactly: one point every 5 steps plus the exit, as relative `l` segments in tenths of a unit, so rooms concatenate. Playback uses `<animateMotion calcMode="linear">`, one equal time slice per point.
 
 ## Claims we make, and what makes them true

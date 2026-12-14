@@ -164,7 +164,7 @@ async function load(targetRoom = roomParam, { replayNew = false } = {}) {
     S.rooms = ordered.slice(1);
     S.stats = stats;
     stageMessage(null);
-    $("stats").textContent = `${plural(stats.rooms, "room")} built by ${plural(stats.builders, "builder")}.`;
+    $("stats").textContent = `${plural(stats.rooms - 1, "room")} built by ${plural(stats.builders, "builder")}.`;
     $("buildBtn").disabled = false;
     $("buildBtn").textContent = targetRoom != null && targetRoom !== stats.tip ? "Build under this room" : "Build the next room";
     const tip = S.rooms.length ? S.rooms[S.rooms.length - 1] : S.origin;

@@ -217,24 +217,25 @@ func TestRender(cur realm, t *testing.T) {
 		Build(cross(cur), i, planks)
 	}
 
-	// The main run rolls through the last 10 of the 12 rooms, from the entry of room 3.
+	// The main run rolls through the last 4 of the 12 rooms, from the entry of room 9.
 	home := Render("")
 	uassert.True(t, strings.Contains(home, "# Racket"))
 	uassert.True(t, strings.Contains(home, "Rooms built: **12**"))
 	uassert.True(t, strings.Contains(home, "Builders: **1**"))
 	uassert.True(t, strings.Contains(home, "[room 12]("+realmPath()+":room/12)"))
 	uassert.True(t, strings.Contains(home, "(/u/"+alice.String()+")"))
-	uassert.True(t, strings.Contains(home, WebURL))
+	uassert.True(t, strings.Index(home, webLink()) < strings.Index(home, "data:image")) // the link comes first
+	uassert.True(t, strings.Contains(home, "("+WebURL+"/?chain="))
 	svg := pictureOf(t, home)
 	uassert.True(t, strings.HasPrefix(svg, "<svg "))
-	uassert.True(t, strings.Contains(svg, ">#3<") && strings.Contains(svg, ">#12<"))
-	uassert.False(t, strings.Contains(svg, ">#2<"))
-	uassert.True(t, strings.Contains(svg, "<animateMotion path='M384 3l "))
+	uassert.True(t, strings.Contains(svg, ">#9<") && strings.Contains(svg, ">#12<"))
+	uassert.False(t, strings.Contains(svg, ">#8<"))
+	uassert.True(t, strings.Contains(svg, "<animateMotion path='M920 8l "))
 	uassert.True(t, strings.Contains(svg, "calcMode='linear'"))
-	uassert.True(t, strings.Contains(svg, "viewBox='0 0 1000 7500'"))
+	uassert.True(t, strings.Contains(svg, "viewBox='0 0 1000 3000'"))
 	uassert.True(t, strings.Contains(svg, "stroke='"+hue(alice)+"'"))
 	uassert.True(t, strings.Contains(svg, "stroke-dasharray='6 12'")) // a spring
-	uassert.Equal(t, 10, strings.Count(svg, "<text "))
+	uassert.Equal(t, 4, strings.Count(svg, "<text "))
 
 	// A room: who built it, what it sits on, what sits on it, and the run ending there.
 	page := Render("room/5")
@@ -242,6 +243,7 @@ func TestRender(cur realm, t *testing.T) {
 	uassert.True(t, strings.Contains(page, "[room 4]("+realmPath()+":room/4)"))
 	uassert.True(t, strings.Contains(page, "[room 6]("+realmPath()+":room/6)"))
 	uassert.True(t, strings.Contains(page, "`"+plan[4]+"`"))
+	uassert.True(t, strings.Contains(page, "("+webLink()+"&room=5)"))
 	uassert.True(t, strings.Contains(page, "the marble took 391 steps"))
 	uassert.True(t, strings.Contains(pictureOf(t, page), ">#5<"))
 	uassert.True(t, strings.Contains(Render("room/12"), "nothing yet"))
