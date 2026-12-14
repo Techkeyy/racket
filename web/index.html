@@ -3,110 +3,173 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Racket: a marble run built by strangers</title>
-<meta name="description" content="A shared marble run on Gno.land. Watch a marble roll through rooms strangers built, then build the next room. Every ramp plays a note.">
-<meta name="theme-color" content="#F6F0E4">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23F6F0E4'/%3E%3Cpath d='M4 12 L20 18' stroke='%23C73A22' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='11' cy='7' r='4.5' fill='%23231C14'/%3E%3C/svg%3E">
+<meta name="color-scheme" content="light">
+<title>Racket: an endless marble run built by strangers</title>
+<meta name="description" content="Draw ramps, steer the marble into three bells, and add your room to an endless marble run. The Gno.land blockchain checks that every room works.">
+<meta name="theme-color" content="#FFC21A">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/instrument-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<script>if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&'IntersectionObserver' in window)document.documentElement.className='anim'</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<a class="skip" href="#main">Skip to the content</a>
+<a class="skip" href="#play">Skip to the game</a>
 
 <header class="top">
-  <a class="brand" href="./" aria-label="Racket, home">
-    <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M4 14 L22 21" stroke="#C73A22" stroke-width="3.4" stroke-linecap="round"/><circle cx="11.5" cy="8.5" r="5" fill="#231C14"/><ellipse cx="9.8" cy="6.6" rx="1.6" ry="1" fill="#fff" transform="rotate(-40 9.8 6.6)"/></svg>
-    <span>Racket</span>
-  </a>
-  <div class="top-actions">
-    <span class="chip chip-demo" id="demoChip" hidden>Demo data</span>
-    <span class="chip" id="netChip"></span>
-    <button class="btn btn-sound" id="soundBtn" type="button" aria-pressed="false">
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path id="soundIcon" d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><g id="soundWaves" hidden><path d="M16 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g><path id="soundOff" d="M16 9l5 6m0-6l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      <span id="soundLabel">Sound off</span>
-    </button>
+  <div class="wrap bar">
+    <a class="brand" href="#top" aria-label="Racket, top of the page">
+      <svg viewBox="-64 -50 128 110" width="38" height="34" aria-hidden="true"><path d="M0-34c5 0 9 4 9 9 16 5 21 18 22 36 1 12 5 18 13 25H-44c8-7 12-13 13-25 1-18 6-31 22-36 0-5 4-9 9-9z" fill="#FFC21A" stroke="#15120E" stroke-width="7" stroke-linejoin="round"/><circle cy="44" r="9" fill="#15120E"/><path d="M-52-18q-9 18 0 36M52-18q9 18 0 36" fill="none" stroke="#FF4A1C" stroke-width="7" stroke-linecap="round"/></svg>
+      Racket
+    </a>
+    <nav aria-label="Main">
+      <a href="#play">Play</a>
+      <a href="#tower">The tower</a>
+      <a href="#referee">Referee</a>
+    </nav>
+    <div class="top-actions">
+      <span class="chip" id="netChip"></span>
+      <button class="sound" id="soundBtn" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><g id="soundWaves" style="display:none"><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g><path id="soundOff" d="M16 9l5 6m0-6l-5 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span id="soundLabel">Sound off</span>
+      </button>
+    </div>
   </div>
+  <svg class="roller" id="roller" viewBox="0 0 26 26" width="26" height="26" aria-hidden="true"><circle cx="13" cy="13" r="11.5" fill="#15120E"/><path d="M6 9a8 8 0 0 1 6-4" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round"/><circle cx="18" cy="17" r="2" fill="#FF4A1C"/></svg>
 </header>
 
 <main id="main">
-  <!-- WATCH -->
-  <section id="runView" class="view run-view" aria-label="The marble run">
-    <div class="stage">
-      <canvas id="runCanvas" role="img" aria-label="A marble rolling through a tall stack of rooms built by different people."></canvas>
-      <div id="stageMsg" class="stage-msg" role="status" aria-live="polite"></div>
-      <div class="stage-tools">
-        <button class="btn btn-float" id="soundNudge" type="button">Turn sound on</button>
-        <button class="btn btn-float" id="followBtn" type="button" hidden>Follow the marble</button>
-        <button class="btn btn-float" id="playBtn" type="button" hidden>Pause</button>
-      </div>
-    </div>
-    <aside class="panel" aria-label="About this run">
-      <h1>A marble run built by strangers</h1>
-      <p class="lede">Every ramp plays a note. Add the next room and the chain checks that the marble makes it through.</p>
-      <div class="cta">
-        <button class="btn btn-primary" id="buildBtn" type="button" disabled>Build the next room</button>
-        <p class="fine" id="buildNote">It takes about two minutes. Signing needs the Adena wallet.</p>
-      </div>
-      <div class="banner" id="banner" role="status" hidden></div>
-      <div class="card focus" id="focusCard" hidden>
-        <p class="focus-title"><span class="dot" id="focusDot"></span><strong id="focusTitle"></strong><span class="mono" id="focusBuilder"></span></p>
-        <p class="focus-meta" id="focusMeta"></p>
-        <div class="row">
-          <button class="btn btn-quiet" id="branchBtn" type="button">Build a branch here</button>
-          <button class="btn btn-quiet" id="copyBtn" type="button">Copy link</button>
-        </div>
-        <p class="fine" id="branchLinks"></p>
-      </div>
-      <p class="stats" id="stats"></p>
-      <p class="fine warn-note" id="mismatch" hidden></p>
-      <details class="how">
-        <summary>How it works</summary>
-        <ol>
-          <li>Draw 3 to 8 ramps. The marble's path updates as you go.</li>
-          <li>The chain rolls the marble through your room itself and refuses rooms that don't work.</li>
-          <li>Accepted rooms can never be changed or removed. Your address stays on yours.</li>
-        </ol>
-        <p><a id="realmLink" href="#" target="_blank" rel="noopener">See the realm on gno.land</a></p>
-      </details>
-    </aside>
-  </section>
 
-  <!-- BUILD -->
-  <section id="buildView" class="view build-view" aria-label="Build a room" hidden>
-    <div class="editor">
-      <div class="editor-head">
-        <button class="btn btn-quiet" id="backBtn" type="button" aria-label="Back to the run">&larr; Back</button>
-        <h2 id="buildTitle">Your room</h2>
-      </div>
-      <canvas id="buildCanvas" tabindex="0" aria-label="Room editor. Drag on the canvas to draw a ramp. Keyboard: bracket keys choose a ramp, arrow keys move it, Delete removes it."></canvas>
+<!-- THE COVER -->
+<section class="hero" id="top">
+  <i class="hero-dots" aria-hidden="true"></i>
+  <svg class="hero-bells" id="heroBells" viewBox="0 0 460 520" role="group" aria-label="Three hanging bells you can ring"></svg>
+  <div class="wrap hero-copy">
+    <p class="tag"><span>An endless marble run, built by strangers</span></p>
+    <h1 class="split">Three bells. One marble. <em>Make a racket.</em></h1>
+    <p class="lede">Draw ramps until the marble rings every bell. Your room joins a tower that never ends, and the next stranger has to catch what you throw.</p>
+    <div class="cta">
+      <a class="btn primary" href="#play">Build a room</a>
+      <a class="btn ghost" href="#tower">Watch the tower</a>
     </div>
-    <aside class="panel build-panel" aria-label="Room tools">
-      <p class="status" id="status" role="status" aria-live="polite" data-tone="idle"></p>
-      <p class="note" id="note" role="status" aria-live="polite"></p>
-      <div class="count" id="count" aria-label="Ramps used"></div>
-      <div class="row tools">
-        <button class="btn btn-secondary" id="undoBtn" type="button" disabled>Undo</button>
-        <button class="btn btn-secondary" id="hintBtn" type="button">Give me a hint</button>
-      </div>
-      <div class="ramp-tools" id="rampTools">
-        <p class="tools-label" id="toolsLabel">Tap a ramp to change it</p>
-        <div class="row">
-          <div class="seg" role="group" aria-label="Ramp type">
-            <button class="btn seg-btn" id="woodBtn" type="button" aria-pressed="true" disabled>Wood</button>
-            <button class="btn seg-btn" id="springBtn" type="button" aria-pressed="false" disabled>Spring</button>
+  </div>
+</section>
+
+<div class="ticker" aria-hidden="true">
+  <div class="tk-track" id="ticker"></div>
+</div>
+
+<!-- 01 PLAY -->
+<section class="sec paper" id="play">
+  <div class="wrap wide">
+    <p class="eyebrow fade"><span class="idx">01</span> Play</p>
+    <div class="head">
+      <h2 class="split">Ring all three.</h2>
+      <p class="lead fade">The marble drops in exactly as it left the room above. The dots show where it will go. You don't need a wallet until you add your room.</p>
+    </div>
+    <div class="banner" id="banner" role="status" hidden></div>
+    <div class="panel fold stamp" id="fold">
+      <p class="tag fold-tag"><span id="buildTitle">Your room</span></p>
+      <div class="game">
+        <div class="room">
+          <canvas id="buildCanvas" tabindex="0" aria-label="Room editor. Drag on the canvas to draw a ramp. Keyboard: bracket keys choose a ramp, arrow keys move it, Delete removes it."></canvas>
+          <p class="note" id="note" role="status" aria-live="polite"></p>
+        </div>
+        <div class="tools">
+          <div class="verdict" id="status" aria-live="polite"></div>
+          <svg class="score" id="score" viewBox="0 0 330 112" role="img" aria-label="Bells rung"></svg>
+          <div class="count"><span id="count"></span><span class="pips" id="pips" aria-hidden="true"></span></div>
+          <div class="row">
+            <div class="seg" role="group" aria-label="Type of the selected ramp">
+              <button id="woodBtn" type="button" aria-pressed="false" disabled><svg viewBox="0 0 34 14" aria-hidden="true"><path d="M4 10L30 4"/></svg>Wood</button>
+              <button id="springBtn" type="button" aria-pressed="false" disabled><svg viewBox="0 0 34 14" aria-hidden="true"><path d="M3 7h3l3-5 5 10 5-10 5 10 3-5h4"/></svg>Spring</button>
+            </div>
+            <button class="btn small" id="undoBtn" type="button" disabled>Undo</button>
+            <button class="btn small" id="deleteBtn" type="button" disabled>Delete</button>
           </div>
-          <button class="btn btn-danger" id="deleteBtn" type="button" disabled>Delete</button>
+          <p class="hint" id="toolsLabel">Tap a ramp to change it.</p>
+          <button class="btn primary wide-btn" id="submitBtn" type="button" aria-disabled="true">Add it to the run</button>
         </div>
       </div>
-      <div class="cta">
-        <button class="btn btn-primary" id="submitBtn" type="button" aria-disabled="true">Add it to the run</button>
-        <p class="fine">Adding a room costs a small network fee, paid from your wallet.</p>
+      <div class="layouts">
+        <p class="grp">Too fiendish? Pick other bells</p>
+        <div class="cards" id="layouts" role="group" aria-label="Bell layouts"></div>
       </div>
-    </aside>
-  </section>
+    </div>
+  </div>
+</section>
+
+<!-- 02 THE TOWER -->
+<section class="sec alt ht ht-l" id="tower">
+  <div class="wrap wide">
+    <p class="eyebrow fade"><span class="idx">02</span> The tower</p>
+    <h2 class="split">Every room is someone's.</h2>
+    <ul class="panel tiles stamp" id="tiles">
+      <li><span class="num" id="nRooms">0</span><span class="lab" id="lRooms">rooms standing</span></li>
+      <li><span class="num" id="nBuilders">0</span><span class="lab" id="lBuilders">builders</span></li>
+      <li class="brass"><span class="num" id="nBells">0</span><span class="lab">bells ringing on the way down</span></li>
+    </ul>
+    <div class="panel tower">
+      <div class="stage">
+        <canvas id="runCanvas" role="img" aria-label="A marble rolling through a tall stack of rooms built by different people."></canvas>
+        <div id="stageMsg" class="stage-msg" role="status" aria-live="polite"></div>
+        <div class="stage-tools">
+          <button class="btn small" id="playBtn" type="button" hidden>Pause</button>
+          <button class="btn small" id="followBtn" type="button" hidden>Follow the marble</button>
+        </div>
+      </div>
+      <div class="rooms-col">
+        <div class="focus" id="focusCard" hidden>
+          <p class="focus-title"><i class="dot" id="focusDot"></i><strong id="focusTitle"></strong><span class="mono" id="focusBuilder"></span></p>
+          <p id="focusMeta"></p>
+          <div class="row">
+            <button class="btn small" id="branchBtn" type="button">Build under this room</button>
+            <button class="btn small" id="copyBtn" type="button">Copy link</button>
+          </div>
+          <p class="hint" id="branchLinks"></p>
+        </div>
+        <p class="grp">Latest rooms</p>
+        <ol class="roomlist" id="roomList"></ol>
+        <p class="hint" id="mismatch" hidden></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 03 THE REFEREE -->
+<section class="sec paper ht ht-r" id="referee">
+  <div class="wrap wide">
+    <p class="eyebrow fade"><span class="idx">03</span> The referee</p>
+    <h2 class="split">Try to fool the chain.</h2>
+    <p class="lead fade">Nobody reviews rooms here, and nobody can delete one. Gno.land rolls the marble through every room itself. Send it a bad one and see what it says.</p>
+    <div class="panel ref stamp">
+      <p class="tag brass fold-tag"><span id="refTag">Live answers</span></p>
+      <div class="cases" id="refCases" role="group" aria-label="Rooms to send to the referee"></div>
+      <div class="ref-out">
+        <div class="verdict" id="refVerdict" aria-live="polite"><p class="vh">Pick a room above</p><p>The question goes to the same code that guards the tower. It costs nothing and stores nothing.</p></div>
+        <div class="term" role="group" aria-label="The call and its answer"><div class="term-bar" aria-hidden="true"><i></i><i></i><i></i><span id="refNet"></span></div><p><b>&gt;</b> <code id="refCall">Check(parent, layout, ramps)</code></p><p><b>=</b> <code id="refAnswer">waiting</code></p></div>
+      </div>
+    </div>
+    <ol class="strip stagger">
+      <li class="panel"><span class="cap">1. You draw</span><svg viewBox="0 0 120 70" aria-hidden="true"><path pathLength="1" d="M12 20L66 40"/><path pathLength="1" class="thin" d="M74 10l30 30-10 4 8 14-8 4-7-14-8 7z"/></svg><p>Your browser runs the same whole-number physics as the chain, so the dots never lie.</p></li>
+      <li class="panel"><span class="cap brass">2. The chain rolls</span><svg viewBox="0 0 120 70" aria-hidden="true"><path pathLength="1" d="M14 52h92M14 52V18h24v34M48 52V18h24v34M82 52V18h24v34"/><path pathLength="1" class="thin" d="M38 35h10M72 35h10"/></svg><p>Up to 900 steps of gravity and bounces, worked out again by every validator.</p></li>
+      <li class="panel"><span class="cap ok">3. It stays</span><svg viewBox="0 0 120 70" aria-hidden="true"><path pathLength="1" d="M30 60V28h60v32zM42 28V18a18 14 0 0 1 36 0v10"/><path pathLength="1" d="M50 44l8 8 14-15"/></svg><p>A good room is stored with its builder's address. No admin, no edits, no takebacks.</p></li>
+    </ol>
+  </div>
+</section>
+
 </main>
 
-<dialog id="signDialog" aria-labelledby="dlgTitle"><div id="dlgBody"></div></dialog>
+<footer class="foot">
+  <div class="wrap">
+    <p class="big">Somebody has to build the next one.</p>
+    <p><a class="btn primary" href="#play">Build a room</a></p>
+    <p class="links"><a href="https://github.com/Techkeyy/racket">Source on GitHub</a> <a id="realmLink" href="#">The realm on Gno.land</a> <a href="?demo=1" id="demoLink">Play with demo data</a></p>
+    <p>Made for the Gnome Tavern Hackathon 2026. MIT licensed. Fonts: Instrument Serif, Inter and JetBrains Mono (SIL OFL).</p>
+  </div>
+</footer>
 
+<dialog id="signDialog" aria-labelledby="dlgTitle"><div id="dlgBody"></div></dialog>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

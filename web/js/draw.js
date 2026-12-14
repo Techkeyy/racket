@@ -2,14 +2,14 @@
 import { S } from "./marble.js";
 
 export const THEME = {
-  paper: "#F6F0E4",
-  paper2: "#EFE6D3",
-  paper3: "#E3D8C0",
-  ink: "#231C14",
-  ink2: "#5A4F42",
-  wall: "#4B3E2F",
-  accent: "#C73A22",
-  line: "#D6CAB0",
+  paper: "#F8F2E3",
+  paper2: "#EFE6D2",
+  paper3: "#E4D8BF",
+  ink: "#15120E",
+  ink2: "#4B4337",
+  wall: "#15120E",
+  accent: "#FF4A1C",
+  ok: "#2F6B4F",
 };
 
 // Builder colours: each must hold 3:1 against the paper. Chosen by hashing the address.
@@ -116,6 +116,11 @@ export function drawRamp(ctx, p, color, o = {}) {
     }
     ctx.lineTo(x2 - ux * lead, y2 - uy * lead);
     ctx.lineTo(x2, y2);
+    ctx.strokeStyle = THEME.ink;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.1;
     ctx.stroke();
     ctx.fillStyle = col;
     ctx.beginPath();
@@ -123,14 +128,14 @@ export function drawRamp(ctx, p, color, o = {}) {
     ctx.arc(x2, y2, 1.15, 0, 7);
     ctx.fill();
   } else {
-    ctx.strokeStyle = "rgba(35,28,20,.2)";
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = THEME.ink;
+    ctx.lineWidth = 2.7;
     ctx.beginPath();
-    ctx.moveTo(x1, y1 + 0.55);
-    ctx.lineTo(x2, y2 + 0.55);
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
     ctx.stroke();
     ctx.strokeStyle = col;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
@@ -153,12 +158,12 @@ export function drawBell(ctx, [x, y], o = {}) {
   ctx.rotate(o.swing || 0);
   ctx.lineWidth = 0.6;
   ctx.lineJoin = "round";
-  ctx.strokeStyle = "#5B4300";
-  ctx.fillStyle = "#5B4300";
+  ctx.strokeStyle = "#15120E";
+  ctx.fillStyle = "#15120E";
   ctx.beginPath(); // clapper
   ctx.arc(0, 6, 0.95, 0, 7);
   ctx.fill();
-  ctx.fillStyle = o.lit ? "#F5B301" : "#FFFAF0";
+  ctx.fillStyle = o.lit ? "#FFC21A" : "#FFFDF6";
   ctx.beginPath();
   ctx.moveTo(-3.3, 5.6);
   ctx.quadraticCurveTo(-2.1, 4.4, -2.1, 2.6);

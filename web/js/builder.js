@@ -1,6 +1,7 @@
 // The room editor: draw ramps, see the marble's predicted path after every change.
-import { simulate, S, RULES, rampLen2, rampProblem, encodeRamps } from "./marble.js";
-import { runBells, BELL_RULES } from "./bells.js";
+import { S, RULES, rampLen2, encodeRamps } from "./marble.js";
+import { runRoom } from "./bells.js";
+import { createFx } from "./fx.js";
 import { THEME, drawRamp, drawBell, drawMarble, pathPoint, rampLenUnits, prefersReducedMotion, lighten } from "./draw.js";
 
 const STEPS_PER_SEC = 90;
@@ -12,32 +13,17 @@ const clampI = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /** Plain-language status for the current ramps and simulation. Pure, so it is tested. */
 export function statusFor(ramps, sim) {
-  const n = ramps.length;
-  if (n === 0) return { tone: "idle", ready: false, text: "Drag anywhere to draw your first ramp. The marble is waiting." };
-  const r = sim.reason;
-  if (r === "stuck") return { tone: "warn", ready: false, text: "The marble gets stuck here. Change a ramp so it can roll on." };
-  if (r === "escaped") return { tone: "warn", ready: false, text: "The marble flies out of the top of the room. Tilt a ramp to catch it." };
-  const missed = r.match(/^missed ramp (\d+)$/);
-  if (missed) return { tone: "warn", ready: false, text: `Ramp ${missed[1]} isn't touched yet. Move it into the marble's path.`, missed: Number(missed[1]) - 1 };
-  if (n < RULES.minRamps) {
-    const need = RULES.minRamps - n;
-    return { tone: "idle", ready: false, text: `Good. Add ${need} more ramp${need > 1 ? "s" : ""} (a room needs 3 to 8).` };
-  }
-  return { tone: "ok", ready: true, text: "It works. Add it to the run." };
-}
-
-/** The same for a room with bells: ring them all, then leave through the bottom. */
-export function bellStatusFor(ramps, sim) {
   const total = sim.rings.length;
-  if (!ramps.length) return { tone: "idle", ready: false, text: "Ring all three bells. Drag anywhere to draw a ramp that steers the marble." };
-  if (sim.solved) return { tone: "ok", ready: true, text: `All ${total} bells! That's a working room.` };
-  const rung = `${sim.rung} of ${total} bells rung.`;
-  if (sim.reason === "stuck") return { tone: "warn", ready: false, text: `${rung} The marble gets stuck, so tilt a ramp more.` };
-  if (sim.reason === "escaped") return { tone: "warn", ready: false, text: `${rung} The marble flies out of the top.` };
-  return { tone: "idle", ready: false, text: `${rung} Steer the marble into the ${sim.rung ? "rest" : "first one"}.` };
+  const rung = sim.rings.filter((s) => s >= 0).length;
+  if (!ramps.length) return { tone: "idle", ready: false, title: "Ring all three bells", text: "Drag anywhere in the room to draw a ramp. Steer the marble into every bell, then out of the bottom." };
+  if (sim.ok) return { tone: "good", ready: true, title: "It rings!", text: `All ${total} bells, and out of the bottom.` };
+  const title = `${rung} of ${total} bells`;
+  if (sim.reason === "stuck") return { tone: "bad", ready: false, title, text: "The marble gets stuck here. Tilt a ramp more so it rolls on." };
+  if (sim.reason === "escaped") return { tone: "bad", ready: false, title, text: "The marble flies out of the top. Catch it lower, or use less spring." };
+  return { tone: "idle", ready: false, title, text: rung ? "Getting there. Steer the marble into the bells that are still pale." : "Not one yet. Put a ramp in the marble's path and tilt it toward a bell." };
 }
 
-export function createBuilder(canvas, { sound, onChange, onNote }) {
+export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
   const ctx = canvas.getContext("2d");
   let cssW = 1;
   let cssH = 1;
@@ -56,9 +42,7 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
   let ringOrder = []; // [step, bell] in the order they ring
   let nextRing = 0;
   const ringAt = new Map(); // bell -> when it last rang, for the swing
-  const maxRamps = () => (bells.length ? BELL_RULES.maxRamps : RULES.maxRamps);
-  const tooMany = () => (bells.length ? `${maxRamps()} ramps is the most. Tap one and delete it to make room.` : "Eight ramps is the most. Select one and delete it to make room.");
-  const status = () => (bells.length ? bellStatusFor(ramps, sim) : statusFor(ramps, sim));
+  const fx = createFx();
   let hold = 0;
   let last = 0;
   let raf = 0;
@@ -85,8 +69,9 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
   // ---- state ----
 
   function recompute() {
-    sim = bells.length ? runBells(start, ramps, bells) : simulate(start, ramps, { track: true });
-    ringOrder = (sim.rings || []).map((s, i) => [s, i]).filter(([s]) => s >= 0).sort((a, b) => a[0] - b[0]);
+    sim = runRoom(start, ramps, bells);
+    ringOrder = sim.rings
+      .map((s, i) => [s, i]).filter(([s]) => s >= 0).sort((a, b) => a[0] - b[0]);
     nextRing = 0;
     ringAt.clear();
     const stuck = sim.reason === "stuck";
@@ -106,7 +91,7 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
       ramps: ramps.map((p) => p.slice()),
       selected: sel,
       sim,
-      status: status(),
+      status: statusFor(ramps, sim),
       canUndo: undoStack.length > 0,
       text: encodeRamps(ramps),
     };
@@ -213,9 +198,9 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
     if (drag.mode === "new") {
       if (!drag.started) {
         if (Math.hypot(e.clientX - drag.px, e.clientY - drag.py) < 7) return;
-        if (ramps.length >= maxRamps()) {
+        if (ramps.length >= RULES.maxRamps) {
           drag = null;
-          onNote && onNote(tooMany());
+          onNote && onNote(`${RULES.maxRamps} ramps is the most. Tap one and delete it to make room.`);
           return;
         }
         drag.started = true;
@@ -359,53 +344,6 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
     recompute();
   }
 
-  /** Places one ramp the marble will actually hit, found by searching with the simulator. */
-  function hint() {
-    if (ramps.length >= RULES.maxRamps) return { ok: false, text: "Eight ramps is the most. Delete one first." };
-    const base = simulate(start, ramps, { track: true });
-    const pts = [];
-    for (let k = 0; k < base.path.length; k += 2) {
-      const y = base.path[k + 1] / S;
-      if (y > 14 && y < 60) pts.push([base.path[k] / S, y]);
-    }
-    if (!pts.length) pts.push([start[0] / S, 30]);
-    let fallback = null;
-    for (let tries = 0; tries < 600; tries++) {
-      const [cx, cy] = pts[Math.floor(Math.random() * pts.length)];
-      const steep = tries > 300;
-      const ang = (Math.random() - 0.5) * (steep ? 2.0 : 1.1);
-      const len = 10 + Math.floor(Math.random() * 18);
-      const mx = cx + (Math.random() - 0.5) * len * 0.5;
-      const my = cy + 3.2 + Math.random() * 2.5;
-      const dir = Math.random() < 0.5 ? 1 : -1;
-      const p = [
-        Math.round(mx - (Math.cos(ang) * len * dir) / 2),
-        Math.round(my - (Math.sin(ang) * len) / 2),
-        Math.round(mx + (Math.cos(ang) * len * dir) / 2),
-        Math.round(my + (Math.sin(ang) * len) / 2),
-        Math.random() < 0.2 ? 1 : 0,
-      ];
-      if (rampProblem(p)) continue;
-      const r = simulate(start, [...ramps, p]);
-      const idx = ramps.length;
-      if (!r.touched[idx]) continue;
-      if (r.ok) {
-        fallback = { p, ok: true };
-        break;
-      }
-      if (!fallback && r.reason !== "stuck" && r.reason !== "escaped") fallback = { p, ok: false };
-    }
-    if (!fallback) return { ok: false, text: "No good spot found. Try moving a ramp, then ask again." };
-    pushUndo();
-    ramps.push(fallback.p);
-    sel = ramps.length - 1;
-    justAdded = sel;
-    justAddedAt = performance.now();
-    notePlay(fallback.p);
-    recompute();
-    return { ok: true, text: "Placed a ramp the marble will hit. Drag it to make it yours." };
-  }
-
   // ---- drawing ----
 
   function render(now) {
@@ -416,37 +354,17 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
     ctx.fillRect(0, 0, cssW, cssH);
     ctx.save();
     ctx.setTransform(dpr * s, 0, 0, dpr * s, 0, 0);
-    // rails where ramps cannot go: the top and bottom strips
-    ctx.fillStyle = "rgba(35,28,20,.045)";
+    // newsprint dots, and the strips where ramps cannot go
+    ctx.fillStyle = "rgba(21,18,14,.13)";
+    ctx.beginPath();
+    for (let v = 5; v < 75; v += 5) for (let u = v % 10 ? 5 : 2.5; u < 100; u += 5) (ctx.moveTo(u + 0.22, v), ctx.arc(u, v, 0.22, 0, 7));
+    ctx.fill();
+    ctx.fillStyle = "rgba(21,18,14,.07)";
     ctx.fillRect(0, 0, 100, RULES.yMin);
     ctx.fillRect(0, RULES.yMax, 100, 75 - RULES.yMax);
-    ctx.strokeStyle = "rgba(35,28,20,.06)";
-    ctx.lineWidth = 0.12;
-    ctx.beginPath();
-    for (let u = 10; u < 100; u += 10) {
-      ctx.moveTo(u, 0);
-      ctx.lineTo(u, 75);
-    }
-    for (let v = 10; v < 75; v += 10) {
-      ctx.moveTo(0, v);
-      ctx.lineTo(100, v);
-    }
-    ctx.stroke();
-    ctx.strokeStyle = "rgba(35,28,20,.22)";
-    ctx.lineWidth = 0.18;
-    ctx.setLineDash([1.2, 1]);
-    ctx.beginPath();
-    ctx.moveTo(0, RULES.yMin);
-    ctx.lineTo(100, RULES.yMin);
-    ctx.moveTo(0, RULES.yMax);
-    ctx.lineTo(100, RULES.yMax);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    const st = status();
     // predicted path as a dotted trail
     const lastIdx = animEnd;
-    ctx.fillStyle = "rgba(35,28,20,.55)";
+    ctx.fillStyle = sim.ok ? THEME.ok : "rgba(21,18,14,.62)";
     for (let k = 3; k <= lastIdx; k += 3) {
       const x = sim.path[k * 2] / S;
       const y = sim.path[k * 2 + 1] / S;
@@ -460,18 +378,8 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
     });
     // ramps
     ramps.forEach((p, i) => {
-      const missed = st.missed === i;
       const fresh = i === justAdded ? Math.max(0, 1 - (now - justAddedAt) / 600) : 0;
-      drawRamp(ctx, p, color, { selected: i === sel, flash: fresh, alpha: missed ? 0.9 : 1 });
-      if (missed) {
-        ctx.strokeStyle = THEME.accent;
-        ctx.lineWidth = 0.4;
-        ctx.setLineDash([1, 0.8]);
-        ctx.beginPath();
-        ctx.arc((p[0] + p[2]) / 2, (p[1] + p[3]) / 2, rampLenUnits(p) / 2 + 2.6, 0, 7);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
+      drawRamp(ctx, p, color, { selected: i === sel, flash: fresh });
     });
     // stuck / escaped marker
     if (sim.reason === "stuck" || sim.reason === "escaped") {
@@ -499,6 +407,7 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
     // marble
     const [mx, my] = pathPoint(sim.path, Math.min(animT, animEnd));
     drawMarble(ctx, mx, my, 3);
+    fx.draw(ctx, now);
     ctx.restore();
 
     // selected handles and ramp numbers, in pixels so they stay a touch-friendly size
@@ -511,16 +420,15 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
       const side = ny > 0 || (ny === 0 && nx > 0) ? -1 : 1; // badge sits above the ramp
       const bx = cx + nx * side * 0.0 + (nx / s) * side * 13;
       const by = cy + (ny / s) * side * 13;
-      const missed = st.missed === i;
       ctx.beginPath();
       ctx.arc(bx, by, 10, 0, 7);
-      ctx.fillStyle = missed ? THEME.accent : i === sel ? THEME.ink : "#fff";
+      ctx.fillStyle = i === sel ? THEME.ink : "#fff";
       ctx.fill();
       ctx.lineWidth = 1.5;
-      ctx.strokeStyle = missed ? THEME.accent : i === sel ? THEME.ink : color;
+      ctx.strokeStyle = i === sel ? THEME.ink : color;
       ctx.stroke();
-      ctx.fillStyle = missed || i === sel ? "#fff" : THEME.ink;
-      ctx.font = '700 12px ui-sans-serif, "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = i === sel ? "#fff" : THEME.ink;
+      ctx.font = '700 12px "Inter", system-ui, sans-serif';
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(String(i + 1), bx, by + 0.5);
@@ -573,10 +481,10 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
     ctx.arc(ex, ey, 17, 0, 7);
     ctx.stroke();
     ctx.fillStyle = THEME.ink;
-    ctx.font = '700 17px ui-sans-serif, "Segoe UI", system-ui, sans-serif';
+    ctx.font = '700 17px "Inter", system-ui, sans-serif';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(bells.length ? "Drag to draw a ramp" : "Drag to draw a ramp", 50 * s, 58 * s);
+    ctx.fillText("Drag to draw a ramp", 50 * s, 58 * s);
     ctx.restore();
   }
 
@@ -593,9 +501,13 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
           const [, pi, impact] = sim.hits[nextHit++];
           const p = ramps[pi];
           if (p && sound) sound.play(rampLenUnits(p), p[4], impact);
+          if (p) fx.ramp(...pathPoint(sim.path, sim.hits[nextHit - 1][0]), p[4], impact);
         }
         while (ringOrder[nextRing] && ringOrder[nextRing][0] <= animT) {
-          ringAt.set(ringOrder[nextRing][1], now);
+          const bell = ringOrder[nextRing][1];
+          ringAt.set(bell, now);
+          fx.bell(...bells[bell]);
+          onRing && onRing(bell);
           sound && sound.bell(nextRing++);
         }
       } else {
@@ -617,7 +529,8 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
   return {
     open(opts) {
       start = opts.start;
-      bells = opts.bells || [];
+      bells = opts.bells;
+      fx.clear();
       ramps = (opts.ramps || []).map((p) => p.slice());
       color = opts.color || THEME.accent;
       sel = -1;
@@ -639,7 +552,13 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
     undo,
     remove,
     setKind,
-    hint,
+    /** Stops the marble (and its sound) while the editor is off screen. */
+    setActive(on) {
+      if (!sim || on === open) return;
+      open = on;
+      last = performance.now();
+      if (on && !raf) raf = requestAnimationFrame(frame);
+    },
     resize,
   };
 }

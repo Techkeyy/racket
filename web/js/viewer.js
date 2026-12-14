@@ -1,7 +1,7 @@
 // The run: one tall continuous canvas, the marble rolling through rooms built by strangers.
 // Rooms are simulated client-side with marble.js from the parent's exit state.
 import { simulate, S } from "./marble.js";
-import { ringSteps } from "./bells.js";
+import { createFx } from "./fx.js";
 import { THEME, drawBell, builderColor, shortAddr, drawRamp, drawMarble, pathPoint, rampLenUnits, prefersReducedMotion } from "./draw.js";
 
 const ROOM_H = 75;
@@ -32,6 +32,7 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
   let mismatches = [];
   const reactions = new Map(); // "room:ramp" -> {t, impact}
   const ripples = [];
+  const fx = createFx();
   const trail = [];
   const reduced = prefersReducedMotion();
 
@@ -62,7 +63,7 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
     let state = run.start;
     let acc = 0;
     rooms.forEach((room, i) => {
-      const sim = simulate(state, room.ramps, { track: true });
+      const sim = simulate(state, room.ramps, { track: true, bells: room.bells });
       if (!sim.ok || sim.exit.join() !== room.exit.join()) mismatches.push(room.id);
       segs.push({ room: i, sim });
       cum.push(acc);
@@ -70,8 +71,7 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
         const p = room.ramps[ramp];
         hitEvents.push({ t: acc + step, room: i, ramp, impact, len: rampLenUnits(p), kind: p[4], at: pathPoint(sim.path, step) });
       });
-      const rings = room.bells ? ringSteps(sim.path, room.bells) : [];
-      rings
+      sim.rings
         .map((step, bell) => ({ t: acc + step, room: i, bell }))
         .filter((e) => e.t >= acc)
         .sort((a, b) => a.t - b.t)
@@ -142,11 +142,14 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
       if (h.bell != null) {
         reactions.set(h.room + ":bell" + h.bell, { t: now });
         sound && sound.bell(h.order);
+        const [bx, by] = rooms[h.room].bells[h.bell];
+        fx.bell(bx, h.room * ROOM_H + by);
         continue;
       }
       reactions.set(h.room + ":" + h.ramp, { t: now, impact: h.impact });
       ripples.push({ t: now, x: h.at[0], y: h.room * ROOM_H + h.at[1], kind: h.kind });
       sound && sound.play(h.len, h.kind, h.impact);
+      fx.ramp(h.at[0], h.room * ROOM_H + h.at[1], h.kind, h.impact);
     }
     if (T >= totalSteps + LOOP_PAUSE) {
       firstPass = false;
@@ -201,22 +204,19 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
       const isSlot = i === rooms.length;
       ctx.fillStyle = i % 2 ? THEME.paper2 : THEME.paper;
       ctx.fillRect(colX, top, colW, h + 1);
-      // faint graph lines so the room reads as a measured space
-      ctx.strokeStyle = "rgba(35,28,20,.05)";
-      ctx.lineWidth = 1;
+      ctx.fillStyle = "rgba(21,18,14,.12)";
       ctx.beginPath();
-      for (let u = 10; u < 100; u += 10) {
-        ctx.moveTo(colX + u * scale + 0.5, top);
-        ctx.lineTo(colX + u * scale + 0.5, top + h);
-      }
-      for (let v = 10; v < ROOM_H; v += 10) {
-        ctx.moveTo(colX, top + v * scale + 0.5);
-        ctx.lineTo(colX + colW, top + v * scale + 0.5);
-      }
-      ctx.stroke();
+      for (let v = 5; v < ROOM_H; v += 5)
+        for (let u = v % 10 ? 5 : 2.5; u < 100; u += 5) {
+          const x = colX + u * scale;
+          const y = top + v * scale;
+          ctx.moveTo(x + 1, y);
+          ctx.arc(x, y, 1, 0, 7);
+        }
+      ctx.fill();
       // room boundary
-      ctx.strokeStyle = THEME.line;
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = THEME.ink;
+      ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(colX, top + 0.5);
       ctx.lineTo(colX + colW, top + 0.5);
@@ -238,7 +238,7 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
       const color = builderColor(room.builder);
       ctx.save();
       ctx.translate(0, i * ROOM_H);
-      (room.bells || []).forEach((b, k) => {
+      room.bells.forEach((b, k) => {
         const r = reactions.get(i + ":bell" + k);
         const age = r ? (now - r.t) / 1000 : 9;
         drawBell(ctx, b, { lit: age < 4, swing: Math.exp(-age * 3) * Math.sin(age * 22) * 0.5, flash: Math.exp(-age * 4) });
@@ -288,12 +288,15 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
       const slotRest = T >= totalSteps;
       drawMarble(ctx, mx, wy, 3, slotRest ? Math.max(0, 1 - (T - totalSteps) / LOOP_PAUSE) : 1);
     }
+    fx.draw(ctx, now);
     ctx.restore();
 
     // walls
     ctx.fillStyle = THEME.wall;
-    ctx.fillRect(colX - 5, 0, 5, cssH);
-    ctx.fillRect(colX + colW, 0, 5, cssH);
+    if (colX > 4) {
+      ctx.fillRect(colX - 4, 0, 4, cssH);
+      ctx.fillRect(colX + colW, 0, 4, cssH);
+    }
   }
 
   function drawRoomLabel(room, colX, top, scale, i) {
@@ -306,12 +309,12 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
     ctx.arc(colX + 16, y, 5, 0, 7);
     ctx.fill();
     ctx.fillStyle = THEME.ink;
-    ctx.font = '700 13px ui-sans-serif, "Segoe UI", system-ui, sans-serif';
+    ctx.font = '700 13px "Inter", system-ui, sans-serif';
     const label = "Room " + room.id;
     ctx.fillText(label, colX + 28, y);
     const w = ctx.measureText(label).width;
     ctx.fillStyle = THEME.ink2;
-    ctx.font = '12.5px ui-monospace, "Cascadia Mono", Consolas, monospace';
+    ctx.font = '12.5px "JetBrains Mono", ui-monospace, monospace';
     ctx.fillText(shortAddr(room.builder), colX + 28 + w + 8, y);
     ctx.restore();
   }
@@ -326,11 +329,11 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
     ctx.fillStyle = THEME.accent;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.font = '700 17px ui-sans-serif, "Segoe UI", system-ui, sans-serif';
+    ctx.font = '700 17px "Inter", system-ui, sans-serif';
     ctx.fillText("Your room goes here", colX + colW / 2, top + h * 0.5);
     ctx.fillStyle = THEME.ink2;
-    ctx.font = '13.5px ui-sans-serif, "Segoe UI", system-ui, sans-serif';
-    ctx.fillText("The marble is already falling toward it", colX + colW / 2, top + h * 0.5 + 24);
+    ctx.font = '13.5px "Inter", system-ui, sans-serif';
+    ctx.fillText("The marble is already on its way", colX + colW / 2, top + h * 0.5 + 24);
     ctx.restore();
   }
 
@@ -370,18 +373,6 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
   };
   canvas.addEventListener("pointerup", endDrag);
   canvas.addEventListener("pointercancel", endDrag);
-  canvas.addEventListener(
-    "wheel",
-    (e) => {
-      e.preventDefault();
-      setFollow(false);
-      camTop += e.deltaY / metrics().scale;
-      clampCam();
-      if (!playing) draw(performance.now());
-    },
-    { passive: false }
-  );
-
   function setFollow(f) {
     if (follow === f) return;
     follow = f;
@@ -412,6 +403,13 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
         clampCam();
         draw(performance.now());
       }
+    },
+    /** Jump to a room and roll from there. */
+    goTo(idx) {
+      setFollow(true);
+      startAt(idx, true);
+      focusIdx = -1;
+      if (!playing) draw(performance.now());
     },
     /** Start the replay at a room index (used after building so the new room is seen rolling). */
     replayFrom(idx) {

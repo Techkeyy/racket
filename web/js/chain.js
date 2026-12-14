@@ -1,5 +1,6 @@
 // Reads the Racket realm over ABCI queries and parses the Run() lines.
-// SPEC: id|parent|depth|score|builder|x,y,vx,vy|steps|ramps|children
+// SPEC: id|parent|depth|score|builder|x,y,vx,vy|steps|layout|ramps|children
+import { bellsFor } from "./bells.js";
 
 export class ChainError extends Error {
   constructor(message, kind, detail) {
@@ -70,7 +71,7 @@ export function parseQevalInt(data) {
 
 export function parseRunLine(line) {
   const f = line.split("|");
-  if (f.length < 9) throw new ChainError("A room line from the chain was malformed.", "bad-data", line.slice(0, 200));
+  if (f.length < 10) throw new ChainError("A room line from the chain was malformed.", "bad-data", line.slice(0, 200));
   const exit = f[5].split(",").map(Number);
   if (exit.length !== 4 || exit.some((n) => !Number.isFinite(n))) {
     throw new ChainError("A room line from the chain was malformed.", "bad-data", line.slice(0, 200));
@@ -83,9 +84,11 @@ export function parseRunLine(line) {
     builder: f[4],
     exit,
     steps: Number(f[6]),
-    ramps: f[7] === "" ? [] : f[7].split(";").map((p) => p.split(",").map(Number)),
-    rampsText: f[7],
-    children: f[8] === "" ? [] : f[8].split(",").map(Number),
+    layout: Number(f[7]),
+    bells: f[8] === "" ? [] : bellsFor(Number(f[1]), Number(f[7])),
+    ramps: f[8] === "" ? [] : f[8].split(";").map((p) => p.split(",").map(Number)),
+    rampsText: f[8],
+    children: f[9] === "" ? [] : f[9].split(",").map(Number),
   };
 }
 
@@ -165,8 +168,8 @@ export function rpcBackend(net) {
     async stats() {
       return parseStats(parseQevalString(await call("Stats()")));
     },
-    async check(parent, rampsText) {
-      return parseQevalString(await call(`Check(${parent}, "${rampsText.replace(/[^0-9,;]/g, "")}")`));
+    async check(parent, layout, rampsText) {
+      return parseQevalString(await call(`Check(${parent}, ${layout}, "${rampsText.replace(/[^0-9,;]/g, "")}")`));
     },
   };
 }

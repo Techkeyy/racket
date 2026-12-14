@@ -3,8 +3,13 @@ import { rpcBackend, explainChainError, ChainError } from "./chain.js";
 import { createSound } from "./sound.js";
 import { createViewer } from "./viewer.js";
 import { createBuilder } from "./builder.js";
-import { builderColor, shortAddr, THEME, prefersReducedMotion } from "./draw.js";
-import { RULES, decodeRamps } from "./marble.js";
+import { createHero } from "./hero.js";
+import { createReferee } from "./referee.js";
+import { createPage } from "./page.js";
+import { builderColor, shortAddr, THEME } from "./draw.js";
+import { RULES } from "./marble.js";
+import { bellsFor, LAYOUTS } from "./bells.js";
+import { el, BELL_PATH, roomThumb, stamp } from "./svg.js";
 import { signBuild, adenaAvailable, gnowebFormUrl, realmUrl, humanizeReason, peekAccount } from "./wallet.js";
 
 const $ = (id) => document.getElementById(id);
@@ -17,16 +22,17 @@ const isDemo = params.get("demo") === "1";
 // the fixture is only loaded when the visitor asks for ?demo=1
 const backend = isDemo ? (await import("./demo.js")).demoBackend() : rpcBackend(net);
 const roomParam = params.has("room") && /^\d+$/.test(params.get("room")) ? Number(params.get("room")) : null;
+const DROP = { id: 0, depth: 0, score: 0, exit: [51200, 0, 0, 0], children: [] };
 
 function h(tag, attrs, ...kids) {
-  const el = document.createElement(tag);
+  const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
-    if (k === "class") el.className = v;
-    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
-    else if (v !== false && v != null) el.setAttribute(k, v === true ? "" : v);
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) node.setAttribute(k, v === true ? "" : v);
   }
-  for (const kid of kids.flat()) if (kid != null) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
-  return el;
+  for (const kid of kids.flat()) if (kid != null) node.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return node;
 }
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
@@ -41,36 +47,58 @@ function urlFor({ room } = {}) {
 }
 
 // ---- state ----
-const S = { rooms: [], origin: null, stats: null, focus: null, mode: "run", parent: null, userColor: THEME.accent, address: null, lastRamps: "" };
+// offline holds the reason when the chain can't be read: the first room can still be practised
+const S = { rooms: [], origin: null, stats: null, focus: null, parent: null, layout: 0, offline: "", active: "", paused: false, solvedWith: 0, fewest: {} };
 
 // ---- sound ----
 const sound = createSound();
 const soundBtn = $("soundBtn");
-function syncSound(on) {
+let muted = false; // the visitor turned sound off on purpose
+sound.onChange((on) => {
   soundBtn.setAttribute("aria-pressed", String(on));
   $("soundLabel").textContent = on ? "Sound on" : "Sound off";
-  $("soundWaves").hidden = !on;
+  $("soundWaves").style.display = on ? "" : "none";
   $("soundOff").style.display = on ? "none" : "";
-  $("soundNudge").hidden = on || S.mode !== "run";
-}
-sound.onChange(syncSound);
-function toggleSound() {
-  if (!sound.supported()) return showBanner("This browser can't play sound.", "info");
+});
+soundBtn.addEventListener("click", () => {
+  if (!sound.supported()) return;
   sound.toggle();
-  if (sound.on) sound.play(30, 0, 900); // a note right away, so it is obvious it worked
-}
-soundBtn.addEventListener("click", toggleSound);
-$("soundNudge").addEventListener("click", toggleSound);
-syncSound(false);
+  muted = !sound.on;
+  if (sound.on) sound.bell(0); // a note right away, so it is obvious it worked
+});
 
-// ---- header chips ----
-$("netChip").textContent = net.label;
-$("netChip").hidden = isDemo;
-$("demoChip").hidden = !isDemo;
+// ---- the cover, the header and the scroll reveals ----
+createHero($("heroBells"), {
+  ring(i) {
+    if (!sound.on && !muted && sound.supported()) sound.set(true); // striking a bell asks for sound
+    sound.bell(i);
+  },
+});
+const page = createPage({
+  onSection(id) {
+    S.active = id;
+    syncActive();
+  },
+  onReveal() {
+    builder.resize();
+    viewer.resize();
+  },
+});
+$("netChip").textContent = isDemo ? "Demo data" : net.label;
+$("netChip").classList.toggle("demo", isDemo);
 $("realmLink").href = realmUrl(net);
-$("realmLink").parentElement.hidden = isDemo;
+$("realmLink").hidden = isDemo;
+$("demoLink").hidden = isDemo;
 
-// ---- viewer ----
+/** Only the marble on screen moves and makes noise. */
+function syncActive() {
+  builder.setActive(S.active === "play" && !!S.parent);
+  if (S.active === "tower" && S.rooms.length && !S.paused && !viewer.reducedMotion) viewer.play();
+  else if (S.active !== "tower") viewer.pause();
+  setPlayLabel();
+}
+
+// ---- the tower ----
 const viewer = createViewer($("runCanvas"), {
   sound,
   onFocus: (idx) => setFocus(S.rooms[idx]),
@@ -80,18 +108,14 @@ const viewer = createViewer($("runCanvas"), {
 
 function setFocus(room) {
   S.focus = room || null;
-  const card = $("focusCard");
-  if (!room) {
-    card.hidden = true;
-    return;
-  }
-  card.hidden = false;
+  $("focusCard").hidden = !room;
+  $("roomList").querySelectorAll(".case").forEach((b) => b.setAttribute("aria-pressed", String(!!room && b.dataset.id === String(room.id))));
+  if (!room) return;
   $("focusDot").style.background = builderColor(room.builder);
   $("focusTitle").textContent = "Room " + room.id;
   $("focusBuilder").textContent = shortAddr(room.builder);
   $("focusBuilder").title = room.builder;
-  const springs = room.ramps.filter((p) => p[4] === 1).length;
-  $("focusMeta").textContent = `${plural(room.ramps.length, "ramp")}${springs ? `, ${plural(springs, "spring")}` : ""}. Built under room ${room.parent}.`;
+  $("focusMeta").textContent = `Solved with ${plural(room.ramps.length, "ramp")}. Built under ${room.parent ? "room " + room.parent : "the first drop"}.`;
   const next = S.rooms[S.rooms.indexOf(room) + 1];
   const others = room.children.filter((c) => !next || c !== next.id);
   const bl = $("branchLinks");
@@ -105,6 +129,32 @@ function setFocus(room) {
   }
 }
 
+function renderRooms() {
+  const list = $("roomList");
+  list.textContent = "";
+  S.rooms
+    .map((room, idx) => ({ room, idx, entry: idx ? S.rooms[idx - 1].exit : S.origin.exit }))
+    .reverse()
+    .forEach(({ room, idx, entry }) => {
+      const b = h(
+        "button",
+        {
+          class: "case",
+          type: "button",
+          "aria-pressed": "false",
+          "data-id": room.id,
+          onclick: () => {
+            viewer.goTo(idx);
+            setFocus(room);
+          },
+        },
+        roomThumb({ bells: room.bells, ramps: room.ramps, builder: room.builder, entry }),
+        h("span", {}, `Room ${room.id}`, h("small", {}, shortAddr(room.builder)))
+      );
+      list.append(h("li", {}, b));
+    });
+}
+
 // ---- stage messages ----
 function stageMessage(node) {
   const m = $("stageMsg");
@@ -113,40 +163,34 @@ function stageMessage(node) {
 }
 
 function showLoading() {
-  $("buildBtn").disabled = true;
-  stageMessage(h("div", { class: "msg-card" }, h("div", { class: "drop", "aria-hidden": "true" }), h("h2", {}, "Asking the chain for the run"), h("p", {}, isDemo ? "Loading the demo run." : `Reading ${net.label}.`)));
+  stageMessage(h("div", { class: "msg-card" }, h("div", { class: "drop", "aria-hidden": "true" }), h("h3", {}, "Asking the chain for the run"), h("p", {}, isDemo ? "Loading the demo run." : `Reading ${net.label}.`)));
 }
 
 function showError(err) {
   const e = explainChainError(err, net);
   viewer.pause();
+  viewer.setRun({ rooms: [], start: DROP.exit });
   S.rooms = [];
+  S.stats = null;
+  S.offline = e.title;
+  renderRooms();
   setFocus(null);
-  $("buildBtn").disabled = true;
-  $("stats").textContent = "";
-  stageMessage(
-    h(
-      "div",
-      { class: "msg-card" },
-      h("h2", {}, e.title),
-      h("p", {}, e.body),
-      h(
-        "div",
-        { class: "row" },
-        h("button", { class: "btn btn-primary", style: "width:auto", type: "button", onclick: () => load() }, "Try again"),
-        h("a", { class: "btn btn-quiet", href: urlFor().replace(/\?.*$/, "") + "?demo=1" }, "Preview with demo data")
-      ),
-      err && err.detail ? h("p", { class: "fine" }, "Details: " + String(err.detail).slice(0, 160)) : null
-    )
-  );
+  page.numbers({ nRooms: null, nBuilders: null, nBells: null });
+  $("playBtn").hidden = true;
+  const links = () => [
+    h("button", { class: "btn small", type: "button", onclick: () => load() }, "Try again"),
+    h("a", { class: "btn small", href: location.pathname + "?demo=1" }, "Use demo data"),
+  ];
+  stageMessage(h("div", { class: "msg-card" }, h("h3", {}, e.title), h("p", {}, e.body), h("div", { class: "row" }, links())));
+  showBanner(`${e.title} You can practise on the first room, but you can't add it yet.`, "info", ...links());
+  openBuilder(DROP);
 }
 
-function showBanner(text, tone, extra) {
+function showBanner(text, tone, ...extra) {
   const b = $("banner");
   b.textContent = "";
   b.className = "banner" + (tone ? " " + tone : "");
-  b.append(h("span", {}, text));
-  if (extra) b.append(extra);
+  b.append(h("span", {}, text), ...extra);
   b.hidden = false;
 }
 
@@ -160,27 +204,25 @@ async function load(targetRoom = roomParam, { replayNew = false } = {}) {
     if (seq !== loadSeq) return;
     if (!lines.length) throw new ChainError("The chain returned an empty run.", "bad-data");
     const ordered = lines.slice().reverse();
+    S.offline = "";
     S.origin = ordered[0];
     S.rooms = ordered.slice(1);
     S.stats = stats;
     stageMessage(null);
-    $("stats").textContent = `${plural(stats.rooms - 1, "room")} built by ${plural(stats.builders, "builder")}.`;
-    $("buildBtn").disabled = false;
-    $("buildBtn").textContent = targetRoom != null && targetRoom !== stats.tip ? "Build under this room" : "Build the next room";
-    const tip = S.rooms.length ? S.rooms[S.rooms.length - 1] : S.origin;
-    S.parent = tip;
-    if (targetRoom != null && targetRoom !== stats.tip) {
-      showBanner(
-        `You are looking at the run that ends at room ${tip.id}.`,
-        "info",
-        h("a", { href: urlFor() }, "Back to the main run")
-      );
-    } else if (!replayNew) $("banner").hidden = true;
+    const tip = ordered[ordered.length - 1];
+    page.numbers({ nRooms: stats.rooms - 1, nBuilders: stats.builders, nBells: tip.depth * 3 });
+    $("lRooms").textContent = stats.rooms === 2 ? "room standing" : "rooms standing";
+    $("lBuilders").textContent = stats.builders === 1 ? "builder" : "builders";
+    page.ticker(S.rooms.slice(-6).reverse().map((r) => `Room ${r.id} by ${shortAddr(r.builder)}`));
+    const branch = targetRoom != null && targetRoom !== stats.tip;
+    if (branch) showBanner(`You are looking at the run that ends at room ${tip.id}.`, "info", h("a", { href: urlFor() }, "Back to the main run"));
+    else if (!replayNew) $("banner").hidden = true;
     viewer.setRun({ rooms: S.rooms, start: S.origin.exit });
     if (replayNew) viewer.replayFrom(Math.max(0, S.rooms.length - 2));
+    renderRooms();
     $("runCanvas").setAttribute(
       "aria-label",
-      S.rooms.length ? `A marble rolling through rooms ${S.rooms[0].id} to ${tip.id} of the run, each built by a different hand.` : "An empty run. The marble is waiting for the first room."
+      S.rooms.length ? `A marble rolling through rooms ${S.rooms[0].id} to ${tip.id} of the run.` : "An empty run. The marble is waiting for the first room."
     );
     const mm = viewer.mismatches;
     $("mismatch").hidden = !mm.length;
@@ -189,18 +231,11 @@ async function load(targetRoom = roomParam, { replayNew = false } = {}) {
       $("mismatch").textContent = `Room ${mm.join(", ")} did not replay the way the chain recorded it here. The chain's record is the one that counts.`;
     }
     if (!S.rooms.length) {
-      stageMessage(
-        h("div", { class: "msg-card" }, h("h2", {}, "No rooms yet"), h("p", {}, "The marble is waiting for the first room. Yours could be it."))
-      );
+      stageMessage(h("div", { class: "msg-card" }, h("h3", {}, "No rooms yet"), h("p", {}, "The marble is waiting for the first room. Yours could be it.")));
       setFocus(null);
-    } else {
-      viewer.followMarble();
-      if (!viewer.reducedMotion) viewer.play();
-      else setPlayLabel();
-    }
-    syncSound(sound.on);
+    } else viewer.followMarble();
     $("playBtn").hidden = !S.rooms.length;
-    setPlayLabel();
+    await openBuilder(tip);
   } catch (err) {
     if (seq !== loadSeq) return;
     console.error(err);
@@ -212,15 +247,12 @@ function setPlayLabel() {
   $("playBtn").textContent = viewer.playing ? "Pause" : "Play";
 }
 $("playBtn").addEventListener("click", () => {
+  S.paused = viewer.playing;
   viewer.playing ? viewer.pause() : viewer.play();
   setPlayLabel();
 });
 $("followBtn").addEventListener("click", () => viewer.followMarble());
-
-$("copyBtn").addEventListener("click", async () => {
-  if (!S.focus) return;
-  await copyText(urlFor({ room: S.focus.id }), $("copyBtn"));
-});
+$("copyBtn").addEventListener("click", () => S.focus && copyText(urlFor({ room: S.focus.id }), $("copyBtn")));
 
 async function copyText(text, btn) {
   const old = btn && btn.textContent;
@@ -235,111 +267,131 @@ async function copyText(text, btn) {
   }
 }
 
-// ---- builder ----
+// ---- the builder ----
+const scoreBells = [0, 1, 2].map((i) => {
+  const g = el("g", { class: "sg" }, el("circle", { cx: 0, cy: 34, r: 8 }), el("path", { class: "sb", d: BELL_PATH }));
+  $("score").append(el("g", { transform: `translate(${55 + i * 110} 52)` }, g));
+  g.addEventListener("animationend", () => g.classList.remove("ring"));
+  return g;
+});
+for (let i = 0; i < RULES.maxRamps; i++) $("pips").append(document.createElement("i"));
+
 const builder = createBuilder($("buildCanvas"), {
   sound,
   onChange: onBuilderChange,
-  onNote: (t) => setNote(t),
+  onNote: setNote,
+  onRing: (i) => scoreBells[i].classList.add("ring"),
 });
 
 function setNote(t) {
-  const n = $("note");
-  n.textContent = t || "";
+  $("note").textContent = t || "";
 }
 
-const draftKey = (parentId) => `racket:draft:${isDemo ? "demo" : netKey}:${parentId}`;
-function loadDraft(parentId) {
+const draftKey = (parentId, layout) => `racket:v1:${isDemo ? "demo" : netKey}:${parentId}:${layout}`;
+function loadDraft(parentId, layout) {
   try {
-    const raw = localStorage.getItem(draftKey(parentId));
-    if (!raw) return [];
-    const p = JSON.parse(raw);
+    const p = JSON.parse(localStorage.getItem(draftKey(parentId, layout)) || "[]");
     return Array.isArray(p) ? p.slice(0, RULES.maxRamps) : [];
   } catch {
     return [];
   }
 }
-function saveDraft(parentId, ramps) {
+function saveDraft(parentId, layout, ramps) {
   try {
-    if (ramps.length) localStorage.setItem(draftKey(parentId), JSON.stringify(ramps));
-    else localStorage.removeItem(draftKey(parentId));
+    if (ramps.length) localStorage.setItem(draftKey(parentId, layout), JSON.stringify(ramps));
+    else localStorage.removeItem(draftKey(parentId, layout));
   } catch {
     /* storage can be blocked; the editor still works */
   }
 }
 
-function showMode(mode) {
-  S.mode = mode;
-  $("runView").hidden = mode !== "run";
-  $("buildView").hidden = mode !== "build";
-  syncSound(sound.on);
+// the fewest ramps each layout needs, worked out in the background
+let worker = null;
+function findFewest(parent) {
+  if (worker) worker.terminate();
+  S.fewest = {};
+  if (!window.Worker) return;
+  worker = new Worker(new URL("./par-worker.js", import.meta.url), { type: "module" });
+  worker.onmessage = ({ data }) => {
+    S.fewest[data.key] = data.ramps;
+    const small = $("layouts").querySelector(`[data-layout="${data.key}"] small`);
+    if (small) small.textContent = data.ramps ? `${plural(data.ramps, "ramp")} can do it` : "a tough one";
+  };
+  for (let i = 0; i < LAYOUTS; i++) worker.postMessage({ key: i, start: parent.exit, bells: bellsFor(parent.id, i) });
 }
 
-async function openBuilder(parentRoom) {
-  S.parent = parentRoom;
-  viewer.pause();
+function renderLayouts(parent) {
+  const box = $("layouts");
+  box.textContent = "";
+  for (let i = 0; i < LAYOUTS; i++) {
+    box.append(
+      h(
+        "button",
+        { type: "button", "data-layout": i, "aria-pressed": "false", onclick: () => setLayout(i) },
+        roomThumb({ bells: bellsFor(parent.id, i), entry: parent.exit }),
+        h("span", {}, `Bells ${"ABC"[i]}`, h("small", {}, "counting ramps"))
+      )
+    );
+  }
+  findFewest(parent);
+}
+
+function setLayout(i) {
+  const parent = S.parent;
+  S.layout = i;
+  $("layouts").querySelectorAll("button").forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
+  const draft = loadDraft(parent.id, i);
+  setNote(draft.length ? "Restored the ramps you were working on." : "");
+  builder.open({ start: parent.exit, bells: bellsFor(parent.id, i), ramps: draft, color: S.userColor });
+  syncActive();
+}
+
+async function openBuilder(parent, { scroll = false } = {}) {
+  S.parent = parent;
   const acct = adenaAvailable() ? await peekAccount(window.adena) : null;
-  S.address = acct ? acct.address : null;
+  if (S.parent !== parent) return;
   S.userColor = acct ? builderColor(acct.address) : THEME.accent;
-  showMode("build");
-  const onMain = S.stats && parentRoom.id === S.stats.tip;
-  $("buildTitle").textContent = `Your room, under room ${parentRoom.id}`;
-  if (parentRoom.id !== 0 && S.stats && !onMain) $("buildTitle").textContent += " (a branch)";
-  const draft = loadDraft(parentRoom.id);
-  setNote(draft.length ? "Restored the room you were working on." : "");
-  builder.open({ start: parentRoom.exit, ramps: draft, color: S.userColor });
-  $("buildView").scrollIntoView?.({ block: "start" });
-  $("buildCanvas").focus({ preventScroll: true });
+  const isBranch = S.stats && parent.id !== S.stats.tip;
+  $("buildTitle").textContent = S.offline ? "Practice room" : parent.id ? `Under room ${parent.id}${isBranch ? ", a branch" : ""}` : "The first room";
+  renderLayouts(parent);
+  setLayout(parent.id === 0 ? 2 : 0); // the gentlest bells for the very first room
+  if (scroll) $("play").scrollIntoView();
 }
 
-function closeBuilder() {
-  builder.close();
-  showMode("run");
-  viewer.resize();
-  if (S.rooms.length && !viewer.reducedMotion) viewer.play();
-  setPlayLabel();
-}
-
-$("buildBtn").addEventListener("click", () => S.parent && openBuilder(S.parent));
-$("branchBtn").addEventListener("click", () => S.focus && openBuilder(S.focus));
-$("backBtn").addEventListener("click", closeBuilder);
+$("branchBtn").addEventListener("click", () => S.focus && openBuilder(S.focus, { scroll: true }));
 
 function onBuilderChange(st) {
-  const s = $("status");
-  s.textContent = st.status.text;
-  s.dataset.tone = st.status.tone;
-  // ramps counter: filled pips for ramps, dashed pips for the ones still needed
-  const c = $("count");
-  c.textContent = "";
-  const pips = h("span", { class: "pips", "aria-hidden": "true" });
-  for (let i = 0; i < RULES.maxRamps; i++) {
-    const n = st.ramps.length;
-    pips.append(h("span", { class: "pip" + (i < n ? " on" : i < RULES.minRamps ? " need" : "") }));
+  const { tone, title, text, ready } = st.status;
+  const solvedWith = ready ? st.ramps.length : 0;
+  if (!solvedWith || solvedWith !== S.solvedWith) {
+    const box = $("status");
+    box.className = "verdict " + tone;
+    box.textContent = "";
+    box.append(h("p", { class: "vh" }, title), h("p", {}, text));
+    if (ready) box.append(stamp("SOLVED", "good", plural(solvedWith, "RAMP").replace("RAMPs", "RAMPS")));
   }
-  c.append(h("span", {}, `${st.ramps.length} of 8 ramps`), pips, h("span", {}, "(3 to 8)"));
+  S.solvedWith = solvedWith;
+  $("fold").classList.toggle("solved", ready);
+  scoreBells.forEach((g, i) => g.classList.toggle("lit", st.sim.rings[i] >= 0));
+  $("score").setAttribute("aria-label", `${st.sim.rings.filter((s) => s >= 0).length} of 3 bells rung`);
+  $("count").textContent = `${st.ramps.length} of ${RULES.maxRamps} ramps used`;
+  [...$("pips").children].forEach((p, i) => p.classList.toggle("on", i < st.ramps.length));
   $("undoBtn").disabled = !st.canUndo;
   const sel = st.selected;
-  const tools = $("rampTools");
-  tools.dataset.active = String(sel >= 0);
-  $("toolsLabel").textContent = sel >= 0 ? `Ramp ${sel + 1} selected` : "Tap a ramp to change it";
+  $("toolsLabel").textContent = sel >= 0 ? `Ramp ${sel + 1} selected. Drag it, or drag its ends.` : st.ramps.length ? "Tap a ramp to change it." : "Springs bounce harder than wood.";
   const kind = sel >= 0 ? st.ramps[sel][4] : -1;
   for (const [id, k] of [["woodBtn", 0], ["springBtn", 1]]) {
     $(id).disabled = sel < 0;
     $(id).setAttribute("aria-pressed", String(kind === k));
   }
   $("deleteBtn").disabled = sel < 0;
-  const submit = $("submitBtn");
-  submit.setAttribute("aria-disabled", String(!st.status.ready));
-  S.lastRamps = st.text;
-  if (S.parent) saveDraft(S.parent.id, st.ramps);
+  $("submitBtn").setAttribute("aria-disabled", String(!ready || !!S.offline));
+  if (S.parent) saveDraft(S.parent.id, S.layout, st.ramps);
 }
 
 $("undoBtn").addEventListener("click", () => {
   setNote("");
   builder.undo();
-});
-$("hintBtn").addEventListener("click", () => {
-  const r = builder.hint();
-  setNote(r.text);
 });
 $("woodBtn").addEventListener("click", () => builder.setKind(0));
 $("springBtn").addEventListener("click", () => builder.setKind(1));
@@ -349,13 +401,15 @@ $("deleteBtn").addEventListener("click", () => {
 });
 $("submitBtn").addEventListener("click", () => {
   const st = builder.getState();
-  if (!st.status.ready) {
-    setNote("Not yet. " + st.status.text);
-    $("status").focus?.();
-    return;
-  }
+  if (!st.status.ready) return setNote("Not yet: " + st.status.text);
+  if (S.offline) return setNote(`${S.offline} Your ramps are saved here.`);
   openSign(st);
 });
+
+// ---- the referee ----
+$("refNet").textContent = isDemo ? "demo, in this page" : `${net.label}, read only`;
+$("refTag").textContent = isDemo ? "Demo answers" : "Live answers";
+createReferee({ backend, where: isDemo ? "the demo" : net.label });
 
 // ---- signing ----
 const dlg = $("signDialog");
@@ -374,14 +428,14 @@ dlg.addEventListener("cancel", (e) => {
   if (dlg.dataset.busy === "1") e.preventDefault();
 });
 const spin = () => h("div", { class: "dlg-spin", role: "img", "aria-label": "Working" });
-const cancelBtn = (label = "Cancel") => h("button", { class: "btn btn-quiet", type: "button", onclick: dlgClose }, label);
+const cancelBtn = (label = "Cancel") => h("button", { class: "btn", type: "button", onclick: dlgClose }, label);
 
 function summary(st, parent) {
   return h(
     "div",
     { class: "dlg-sum" },
-    h("strong", {}, `A new room under room ${parent.id}`),
-    h("span", {}, `${plural(st.ramps.length, "ramp")}, checked by the same physics the chain uses.`)
+    roomThumb({ bells: bellsFor(parent.id, S.layout), ramps: st.ramps, builder: "you", entry: parent.exit }),
+    h("div", {}, h("strong", {}, parent.id ? `A new room under room ${parent.id}` : "The very first room"), `Three bells, solved with ${plural(st.ramps.length, "ramp")}.`)
   );
 }
 
@@ -394,14 +448,14 @@ async function openSign(st) {
       h("h2", { id: "dlgTitle" }, "Add it to the demo run?"),
       summary(st, parent),
       h("p", { class: "dlg-warn" }, "Demo mode. This only adds the room in this tab. Nothing is sent to a wallet or a chain, and a refresh forgets it."),
-      h("div", { class: "row" }, h("button", { class: "btn btn-primary", style: "width:auto", type: "button", onclick: () => finishDemo(st) }, "Add to the demo run"), cancelBtn())
+      h("div", { class: "row" }, h("button", { class: "btn primary", type: "button", onclick: () => finishDemo(st) }, "Add to the demo run"), cancelBtn())
     );
   }
   // ask the chain's own checker first, so a refused room never costs a fee
   dlg.dataset.busy = "1";
   dlgShow(h("h2", { id: "dlgTitle" }, "Checking with the chain"), spin(), h("p", {}, "The realm runs your room through its own physics before you sign."));
   try {
-    const verdict = await backend.check(parent.id, rampsText);
+    const verdict = await backend.check(parent.id, S.layout, rampsText);
     if (verdict.trim() !== "ok") {
       dlg.dataset.busy = "0";
       return dlgShow(
@@ -418,7 +472,7 @@ async function openSign(st) {
       h("h2", { id: "dlgTitle" }, "Can't check with the chain right now"),
       h("p", { class: "dlg-bad" }, e.title),
       h("p", {}, "Nothing was sent. Your room is saved here, so you can try again in a moment."),
-      h("div", { class: "row" }, h("button", { class: "btn btn-primary", style: "width:auto", type: "button", onclick: () => openSign(builder.getState()) }, "Try again"), cancelBtn("Close"))
+      h("div", { class: "row" }, h("button", { class: "btn primary", type: "button", onclick: () => openSign(builder.getState()) }, "Try again"), cancelBtn("Close"))
     );
   }
   dlg.dataset.busy = "0";
@@ -440,8 +494,8 @@ function confirmStep(st) {
       h(
         "div",
         { class: "row" },
-        h("a", { class: "btn btn-primary", style: "width:auto", href: CONFIG.adenaUrl, target: "_blank", rel: "noopener" }, "Get the Adena wallet"),
-        h("a", { class: "btn btn-quiet", href: gnowebFormUrl(net, parent.id, rampsText), target: "_blank", rel: "noopener" }, "Sign on gno.land instead")
+        h("a", { class: "btn primary", href: CONFIG.adenaUrl, target: "_blank", rel: "noopener" }, "Get the Adena wallet"),
+        h("a", { class: "btn", href: gnowebFormUrl(net, parent.id, S.layout, rampsText), target: "_blank", rel: "noopener" }, "Sign on gno.land instead")
       ),
       h("div", { class: "row" }, cancelBtn("Back to the editor"))
     );
@@ -451,7 +505,7 @@ function confirmStep(st) {
     summary(st, parent),
     h("p", { class: "dlg-warn" }, `Adding a room costs a small network fee, paid from your wallet on ${net.label}. Adena will show the exact amount before you approve.`),
     faucet,
-    h("div", { class: "row" }, h("button", { class: "btn btn-primary", style: "width:auto", type: "button", onclick: () => doSign(st) }, "Sign with Adena"), cancelBtn())
+    h("div", { class: "row" }, h("button", { class: "btn primary", type: "button", onclick: () => doSign(st) }, "Sign with Adena"), cancelBtn())
   );
 }
 
@@ -465,6 +519,7 @@ async function doSign(st) {
     adena: window.adena,
     net,
     parent: parent.id,
+    layout: S.layout,
     rampsText,
     onState: (s) => {
       if (s === "approving") state("Waiting for your approval", "Check the Adena window and approve the transaction. Your room is not added until you do.");
@@ -475,7 +530,7 @@ async function doSign(st) {
     return dlgShow(
       h("h2", { id: "dlgTitle" }, "Nothing changed"),
       h("p", {}, "You cancelled in Adena, so no room was added and nothing was charged. Your ramps are still here."),
-      h("div", { class: "row" }, h("button", { class: "btn btn-primary", style: "width:auto", type: "button", onclick: () => confirmStep(builder.getState()) }, "Try again"), cancelBtn("Back to the editor"))
+      h("div", { class: "row" }, h("button", { class: "btn primary", type: "button", onclick: () => confirmStep(builder.getState()) }, "Try again"), cancelBtn("Back to the editor"))
     );
   }
   if (res.status !== "success") {
@@ -485,7 +540,7 @@ async function doSign(st) {
       h("p", { class: "dlg-bad" }, res.reason || "Something went wrong."),
       h("p", {}, "Your ramps are still here."),
       lowCoins && net.testnet && net.faucet ? h("p", { class: "dlg-link" }, h("a", { href: net.faucet, target: "_blank", rel: "noopener" }, "Get test coins from the faucet"), ".") : null,
-      h("div", { class: "row" }, h("button", { class: "btn btn-primary", style: "width:auto", type: "button", onclick: () => confirmStep(builder.getState()) }, "Try again"), cancelBtn("Back to the editor"))
+      h("div", { class: "row" }, h("button", { class: "btn primary", type: "button", onclick: () => confirmStep(builder.getState()) }, "Try again"), cancelBtn("Back to the editor"))
     );
   }
   confirmOnChain(parent, rampsText, res.address);
@@ -498,7 +553,7 @@ async function findMyRoom(parentId, rampsText, address) {
   const kids = (p ? p.children : []).slice().sort((a, b) => b - a);
   for (const id of kids) {
     const [r] = await backend.run(id, 1);
-    if (r && r.builder === address && r.rampsText === rampsText) return r;
+    if (r && r.builder === address && r.layout === S.layout && r.rampsText === rampsText) return r;
   }
   return null;
 }
@@ -522,7 +577,7 @@ async function confirmOnChain(parent, rampsText, address) {
       h("h2", { id: "dlgTitle" }, "Not confirmed yet"),
       h("p", {}, queryFailed ? "Adena sent your room, but this page can't reach the chain to confirm it." : "Adena sent your room, but it has not shown up on the chain yet. That can take a moment."),
       h("p", {}, "Check again before trying a second time, so you don't pay twice."),
-      h("div", { class: "row" }, h("button", { class: "btn btn-primary", style: "width:auto", type: "button", onclick: () => confirmOnChain(parent, rampsText, address) }, "Check again"), cancelBtn("Close"))
+      h("div", { class: "row" }, h("button", { class: "btn primary", type: "button", onclick: () => confirmOnChain(parent, rampsText, address) }, "Check again"), cancelBtn("Close"))
     );
   }
   afterBuilt(room, parent);
@@ -531,7 +586,7 @@ async function confirmOnChain(parent, rampsText, address) {
 async function finishDemo(st) {
   const parent = S.parent;
   try {
-    const id = await backend.build(parent.id, st.text, "g1demo" + "yourroom".padEnd(32, "q"));
+    const id = await backend.build(parent.id, S.layout, st.text, "g1demo" + "yourroom".padEnd(32, "q"));
     const [room] = await backend.run(id, 1);
     afterBuilt(room, parent, true);
   } catch (e) {
@@ -540,8 +595,7 @@ async function finishDemo(st) {
 }
 
 async function afterBuilt(room, parent, demo) {
-  saveDraft(parent.id, []);
-  builder.close();
+  saveDraft(parent.id, S.layout, []);
   let onMain = true;
   try {
     const main = await backend.run(-1, 50);
@@ -549,6 +603,8 @@ async function afterBuilt(room, parent, demo) {
   } catch {
     /* stay with the plain success message */
   }
+  // however the dialog is closed, the new room is loaded and rolled
+  dlg.addEventListener("close", () => watchNew(room, onMain, demo), { once: true });
   const link = urlFor({ room: room.id });
   history.replaceState(null, "", link);
   const msg = onMain
@@ -561,16 +617,15 @@ async function afterBuilt(room, parent, demo) {
     h(
       "div",
       { class: "row" },
-      h("button", { class: "btn btn-primary", style: "width:auto", type: "button", onclick: () => { dlgClose(); watchNew(room, onMain, demo); } }, "Watch it roll"),
-      h("button", { class: "btn btn-quiet", type: "button", onclick: (e) => copyText(link, e.currentTarget) }, "Copy link")
+      h("button", { class: "btn primary", type: "button", onclick: dlgClose }, "Watch it roll"),
+      h("button", { class: "btn", type: "button", onclick: (e) => copyText(link, e.currentTarget) }, "Copy link")
     )
   );
-  window.__lastBuilt = room.id;
 }
 
 async function watchNew(room, onMain, demo) {
-  showMode("run");
-  viewer.resize();
+  S.paused = false;
+  $("tower").querySelector(".tower").scrollIntoView({ block: "center" });
   await load(room.id, { replayNew: true });
   const a = h("a", { href: urlFor({ room: room.id }) }, "Link to this run");
   showBanner(
@@ -581,6 +636,5 @@ async function watchNew(room, onMain, demo) {
 }
 
 // ---- go ----
-if (!sound.supported()) $("soundBtn").disabled = true;
-if (prefersReducedMotion()) $("playBtn").hidden = false;
+if (!sound.supported()) soundBtn.disabled = true;
 load();

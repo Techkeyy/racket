@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { simulate, S } from "../js/marble.js";
+import { bellsFor, search, LAYOUTS } from "../js/bells.js";
 
 let seed = 7; // a fixed seed, so a failure can be repeated
 const rnd = (a, b) => {
@@ -28,4 +29,14 @@ test("490 extreme entries, all the way to top speed into a wall, can be continue
           }
         }
   assert.equal(entries, 490);
+});
+
+test("60 extreme entries with real bells: some layout can always be solved", () => {
+  const r = () => rnd(0, 1e6) / 1000001;
+  for (let i = 0; i < 60; i++) {
+    const start = [rnd(3, 97) * S, rnd(1, 2000), rnd(-2000, 2000), rnd(0, 2000)];
+    let found = null;
+    for (let l = 0; l < LAYOUTS && !found; l++) found = search(start, bellsFor(i, l), 6, 20000, r);
+    assert.ok(found, `no way through for ${start} under room ${i}`);
+  }
 });
