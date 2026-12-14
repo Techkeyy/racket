@@ -2,7 +2,7 @@
 import { S, RULES, rampLen2, encodeRamps } from "./marble.js";
 import { runRoom } from "./bells.js";
 import { createFx } from "./fx.js";
-import { THEME, drawRamp, drawBell, drawMarble, pathPoint, rampLenUnits, prefersReducedMotion, lighten } from "./draw.js";
+import { THEME, drawRamp, drawBell, drawMarble, pathPoint, rampLenUnits, prefersReducedMotion, lighten, SKINS } from "./draw.js";
 
 const STEPS_PER_SEC = 90;
 const STUCK_VIEW_STEPS = 330;
@@ -33,6 +33,8 @@ export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
   let sel = -1;
   let start = [51200, 0, 0, 0];
   let color = THEME.accent;
+  let skin = SKINS[0];
+  let lamp = 0; // 0 dark, 1 every bell has rung: the board lights up bell by bell
   let undoStack = [];
   let sim = null;
   let animT = 0;
@@ -312,6 +314,7 @@ export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
       recompute();
       e.preventDefault();
     } else if (e.key === "Escape" && sel !== -1) {
+      e.preventDefault(); // the first Escape lets go of the ramp, the next one leaves the room
       sel = -1;
       emit();
     }
@@ -350,26 +353,38 @@ export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
     if (!sim) return;
     const s = scale();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = THEME.paper;
+    const want = sim.rings.filter((r) => r >= 0).length / Math.max(1, sim.rings.length);
+    lamp += (want - lamp) * (reduced ? 1 : 0.09);
+    ctx.fillStyle = skin.board;
     ctx.fillRect(0, 0, cssW, cssH);
+    const glow = ctx.createRadialGradient(cssW / 2, -cssH * 0.1, 0, cssW / 2, -cssH * 0.1, cssW * 0.85);
+    glow.addColorStop(0, lighten(skin.board, 0.6));
+    glow.addColorStop(1, skin.board + "00");
+    ctx.globalAlpha = 0.58 * (1 - lamp);
+    ctx.fillStyle = skin.wall;
+    ctx.fillRect(0, 0, cssW, cssH);
+    ctx.globalAlpha = 0.12 + 0.6 * lamp;
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, cssW, cssH);
+    ctx.globalAlpha = 1;
     ctx.save();
     ctx.setTransform(dpr * s, 0, 0, dpr * s, 0, 0);
     // newsprint dots, and the strips where ramps cannot go
-    ctx.fillStyle = "rgba(21,18,14,.13)";
+    ctx.fillStyle = "rgba(255,255,255,.2)";
     ctx.beginPath();
     for (let v = 5; v < 75; v += 5) for (let u = v % 10 ? 5 : 2.5; u < 100; u += 5) (ctx.moveTo(u + 0.22, v), ctx.arc(u, v, 0.22, 0, 7));
     ctx.fill();
-    ctx.fillStyle = "rgba(21,18,14,.07)";
+    ctx.fillStyle = "rgba(21,18,14,.24)";
     ctx.fillRect(0, 0, 100, RULES.yMin);
     ctx.fillRect(0, RULES.yMax, 100, 75 - RULES.yMax);
     // predicted path as a dotted trail
     const lastIdx = animEnd;
-    ctx.fillStyle = sim.ok ? THEME.ok : "rgba(21,18,14,.62)";
+    ctx.fillStyle = sim.ok ? "#FFC21A" : "rgba(255,249,234,.88)";
     for (let k = 3; k <= lastIdx; k += 3) {
       const x = sim.path[k * 2] / S;
       const y = sim.path[k * 2 + 1] / S;
       ctx.beginPath();
-      ctx.arc(x, y, 0.48, 0, 7);
+      ctx.arc(x, y, 0.52, 0, 7);
       ctx.fill();
     }
     bells.forEach((b, i) => {
@@ -386,8 +401,8 @@ export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
       const [ex, ey] = pathPoint(sim.path, animEnd);
       const cx = clampI(ex, 3, 97);
       const cy = clampI(ey, 4, 72);
-      ctx.strokeStyle = THEME.accent;
-      ctx.lineWidth = 0.75;
+      ctx.strokeStyle = "#FFF9EA";
+      ctx.lineWidth = 1;
       ctx.lineCap = "round";
       ctx.beginPath();
       ctx.moveTo(cx - 2.4, cy - 2.4);
@@ -397,7 +412,7 @@ export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
       ctx.stroke();
     }
     // where the marble comes in
-    ctx.fillStyle = THEME.ink2;
+    ctx.fillStyle = "#FFC21A";
     ctx.beginPath();
     const sx = start[0] / S;
     ctx.moveTo(sx - 2, 1);
@@ -461,8 +476,8 @@ export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
     const ey = ay + (by - ay) * prog;
     ctx.save();
     ctx.strokeStyle = color;
-    ctx.globalAlpha = 0.55;
-    ctx.lineWidth = Math.max(4, 1.4 * s);
+    ctx.globalAlpha = 0.9;
+    ctx.lineWidth = Math.max(5, 1.5 * s);
     ctx.lineCap = "round";
     ctx.setLineDash([9, 8]);
     ctx.beginPath();
@@ -471,16 +486,16 @@ export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
-    ctx.fillStyle = "rgba(35,28,20,.12)";
+    ctx.fillStyle = "rgba(255,255,255,.25)";
     ctx.beginPath();
     ctx.arc(ex, ey, 17, 0, 7);
     ctx.fill();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = THEME.ink;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#FFF9EA";
     ctx.beginPath();
     ctx.arc(ex, ey, 17, 0, 7);
     ctx.stroke();
-    ctx.fillStyle = THEME.ink;
+    ctx.fillStyle = "#FFF9EA";
     ctx.font = '700 17px "Inter", system-ui, sans-serif';
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
@@ -533,6 +548,7 @@ export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
       fx.clear();
       ramps = (opts.ramps || []).map((p) => p.slice());
       color = opts.color || THEME.accent;
+      skin = opts.skin || SKINS[0];
       sel = -1;
       undoStack = [];
       touchedOnce = ramps.length > 0 || opts.ghost === false;

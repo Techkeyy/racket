@@ -1,5 +1,5 @@
 // Small SVG parts shared by the page: bells, comic bursts and miniature rooms.
-import { builderColor } from "./draw.js";
+import { builderColor, SKINS } from "./draw.js";
 
 const NS = "http://www.w3.org/2000/svg";
 export function el(tag, attrs = {}, ...kids) {
@@ -29,8 +29,8 @@ function tinyBell(x, y, cls) {
 }
 
 /** A miniature of a room: its bells and, when it is built, its ramps. */
-export function roomThumb({ bells, ramps = [], builder = "", entry }) {
-  const svg = el("svg", { viewBox: "0 0 100 75", class: "thumb", "aria-hidden": "true" });
+export function roomThumb({ bells, ramps = [], builder = "", entry, skin = SKINS[0] }) {
+  const svg = el("svg", { viewBox: "0 0 100 75", class: "thumb", style: `background:${skin.board}`, "aria-hidden": "true" });
   if (entry) svg.append(el("path", { class: "t-in", d: `M${entry[0] / 1024 - 4} 2h8l-4 6z` }));
   const color = builderColor(builder);
   for (const [a, b, c, d, k] of ramps) {

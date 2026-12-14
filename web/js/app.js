@@ -6,10 +6,11 @@ import { createBuilder } from "./builder.js";
 import { createHero } from "./hero.js";
 import { createReferee } from "./referee.js";
 import { createPage } from "./page.js";
-import { builderColor, shortAddr, THEME } from "./draw.js";
+import { createRoom } from "./room.js";
+import { builderColor, shortAddr, skinFor, THEME } from "./draw.js";
 import { RULES } from "./marble.js";
 import { bellsFor, LAYOUTS } from "./bells.js";
-import { el, BELL_PATH, roomThumb, stamp } from "./svg.js";
+import { roomThumb, stamp } from "./svg.js";
 import { signBuild, adenaAvailable, gnowebFormUrl, realmUrl, humanizeReason, peekAccount } from "./wallet.js";
 
 const $ = (id) => document.getElementById(id);
@@ -59,13 +60,17 @@ sound.onChange((on) => {
   $("soundLabel").textContent = on ? "Sound on" : "Sound off";
   $("soundWaves").style.display = on ? "" : "none";
   $("soundOff").style.display = on ? "none" : "";
+  $("soundBtn2").setAttribute("aria-pressed", String(on));
+  $("soundBtn2").textContent = on ? "Sound on" : "Sound off";
 });
-soundBtn.addEventListener("click", () => {
+const toggleSound = () => {
   if (!sound.supported()) return;
   sound.toggle();
   muted = !sound.on;
   if (sound.on) sound.bell(0); // a note right away, so it is obvious it worked
-});
+};
+soundBtn.addEventListener("click", toggleSound);
+$("soundBtn2").addEventListener("click", toggleSound);
 
 // ---- the cover, the header and the scroll reveals ----
 createHero($("heroBells"), {
@@ -73,6 +78,14 @@ createHero($("heroBells"), {
     if (!sound.on && !muted && sound.supported()) sound.set(true); // striking a bell asks for sound
     sound.bell(i);
   },
+});
+const gameRoom = createRoom({
+  onEnter() {
+    // pressing Play asks for a game, and this one is half sound
+    if (!sound.on && !muted && sound.supported() && navigator.userActivation?.isActive) sound.set(true);
+    syncActive();
+  },
+  onLeave: syncActive,
 });
 const page = createPage({
   onSection(id) {
@@ -92,9 +105,9 @@ $("demoLink").hidden = isDemo;
 
 /** Only the marble on screen moves and makes noise. */
 function syncActive() {
-  builder.setActive(S.active === "play" && !!S.parent);
-  if (S.active === "tower" && S.rooms.length && !S.paused && !viewer.reducedMotion) viewer.play();
-  else if (S.active !== "tower") viewer.pause();
+  builder.setActive(gameRoom.inside && !!S.parent);
+  if (!gameRoom.inside && S.active === "tower" && S.rooms.length && !S.paused && !viewer.reducedMotion) viewer.play();
+  else if (gameRoom.inside || S.active !== "tower") viewer.pause();
   setPlayLabel();
 }
 
@@ -104,6 +117,7 @@ const viewer = createViewer($("runCanvas"), {
   onFocus: (idx) => setFocus(S.rooms[idx]),
   onSelect: (idx) => setFocus(S.rooms[idx]),
   onFollowChange: (f) => ($("followBtn").hidden = f),
+  onSlot: () => gameRoom.enter($("runCanvas")),
 });
 
 function setFocus(room) {
@@ -148,7 +162,7 @@ function renderRooms() {
             setFocus(room);
           },
         },
-        roomThumb({ bells: room.bells, ramps: room.ramps, builder: room.builder, entry }),
+        roomThumb({ bells: room.bells, ramps: room.ramps, builder: room.builder, entry, skin: skinFor(room.parent) }),
         h("span", {}, `Room ${room.id}`, h("small", {}, shortAddr(room.builder)))
       );
       list.append(h("li", {}, b));
@@ -268,19 +282,13 @@ async function copyText(text, btn) {
 }
 
 // ---- the builder ----
-const scoreBells = [0, 1, 2].map((i) => {
-  const g = el("g", { class: "sg" }, el("circle", { cx: 0, cy: 34, r: 8 }), el("path", { class: "sb", d: BELL_PATH }));
-  $("score").append(el("g", { transform: `translate(${55 + i * 110} 52)` }, g));
-  g.addEventListener("animationend", () => g.classList.remove("ring"));
-  return g;
-});
 for (let i = 0; i < RULES.maxRamps; i++) $("pips").append(document.createElement("i"));
 
 const builder = createBuilder($("buildCanvas"), {
   sound,
   onChange: onBuilderChange,
   onNote: setNote,
-  onRing: (i) => scoreBells[i].classList.add("ring"),
+  onRing: (i) => gameRoom.ring(i),
 });
 
 function setNote(t) {
@@ -331,7 +339,7 @@ function renderLayouts(parent) {
       h(
         "button",
         { type: "button", "data-layout": i, "aria-pressed": "false", onclick: () => setLayout(i) },
-        roomThumb({ bells: bellsFor(parent.id, i), entry: parent.exit }),
+        roomThumb({ bells: bellsFor(parent.id, i), entry: parent.exit, skin: skinFor(parent.id) }),
         h("span", {}, `Bells ${"ABC"[i]}`, h("small", {}, "counting ramps"))
       )
     );
@@ -345,23 +353,31 @@ function setLayout(i) {
   $("layouts").querySelectorAll("button").forEach((b, k) => b.setAttribute("aria-pressed", String(k === i)));
   const draft = loadDraft(parent.id, i);
   setNote(draft.length ? "Restored the ramps you were working on." : "");
-  builder.open({ start: parent.exit, bells: bellsFor(parent.id, i), ramps: draft, color: S.userColor });
+  builder.open({ start: parent.exit, bells: bellsFor(parent.id, i), ramps: draft, color: S.userColor, skin: skinFor(parent.id) });
   syncActive();
 }
 
-async function openBuilder(parent, { scroll = false } = {}) {
+async function openBuilder(parent) {
   S.parent = parent;
   const acct = adenaAvailable() ? await peekAccount(window.adena) : null;
   if (S.parent !== parent) return;
-  S.userColor = acct ? builderColor(acct.address) : THEME.accent;
+  S.userColor = acct ? builderColor(acct.address) : "#FF5A2B";
   const isBranch = S.stats && parent.id !== S.stats.tip;
-  $("buildTitle").textContent = S.offline ? "Practice room" : parent.id ? `Under room ${parent.id}${isBranch ? ", a branch" : ""}` : "The first room";
+  const name = S.offline ? "Practice room" : `Room ${S.stats.rooms}`; // ids count up from the drop, room 0
+  const under = S.offline ? "not saved to the chain" : parent.id ? `under room ${parent.id}${isBranch ? ", a branch" : ""}` : "the very first";
+  $("buildTitle").textContent = $("doorNo").textContent = name;
+  $("buildSub").textContent = under;
+  $("doorSub").textContent = S.offline ? "have a go" : "nobody's yet";
+  gameRoom.paint(skinFor(parent.id));
   renderLayouts(parent);
   setLayout(parent.id === 0 ? 2 : 0); // the gentlest bells for the very first room
-  if (scroll) $("play").scrollIntoView();
 }
 
-$("branchBtn").addEventListener("click", () => S.focus && openBuilder(S.focus, { scroll: true }));
+$("branchBtn").addEventListener("click", async () => {
+  if (!S.focus) return;
+  await openBuilder(S.focus);
+  gameRoom.enter($("branchBtn"));
+});
 
 function onBuilderChange(st) {
   const { tone, title, text, ready } = st.status;
@@ -373,10 +389,10 @@ function onBuilderChange(st) {
     box.append(h("p", { class: "vh" }, title), h("p", {}, text));
     if (ready) box.append(stamp("SOLVED", "good", plural(solvedWith, "RAMP").replace("RAMPs", "RAMPS")));
   }
+  if (solvedWith && !S.solvedWith && gameRoom.inside) gameRoom.party();
   S.solvedWith = solvedWith;
-  $("fold").classList.toggle("solved", ready);
-  scoreBells.forEach((g, i) => g.classList.toggle("lit", st.sim.rings[i] >= 0));
-  $("score").setAttribute("aria-label", `${st.sim.rings.filter((s) => s >= 0).length} of 3 bells rung`);
+  $("game").classList.toggle("solved", ready);
+  gameRoom.light(st.sim.rings);
   $("count").textContent = `${st.ramps.length} of ${RULES.maxRamps} ramps used`;
   [...$("pips").children].forEach((p, i) => p.classList.toggle("on", i < st.ramps.length));
   $("undoBtn").disabled = !st.canUndo;
@@ -437,7 +453,7 @@ function summary(st, parent) {
   return h(
     "div",
     { class: "dlg-sum" },
-    roomThumb({ bells: bellsFor(parent.id, S.layout), ramps: st.ramps, builder: "you", entry: parent.exit }),
+    roomThumb({ bells: bellsFor(parent.id, S.layout), ramps: st.ramps, builder: "you", entry: parent.exit, skin: skinFor(parent.id) }),
     h("div", {}, h("strong", {}, parent.id ? `A new room under room ${parent.id}` : "The very first room"), `Three bells, solved with ${plural(st.ramps.length, "ramp")}.`)
   );
 }
@@ -627,6 +643,7 @@ async function afterBuilt(room, parent, demo) {
 }
 
 async function watchNew(room, onMain, demo) {
+  gameRoom.hide();
   S.paused = false;
   $("tower").querySelector(".tower").scrollIntoView({ block: "center" });
   await load(room.id, { replayNew: true });
@@ -639,5 +656,6 @@ async function watchNew(room, onMain, demo) {
 }
 
 // ---- go ----
-if (!sound.supported()) soundBtn.disabled = true;
-load();
+if (!sound.supported()) soundBtn.disabled = $("soundBtn2").disabled = true;
+await load();
+if (location.hash === "#room") gameRoom.enter(null, { push: !(history.state && history.state.room) });

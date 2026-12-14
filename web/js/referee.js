@@ -2,6 +2,7 @@
 import { bellsFor } from "./bells.js";
 import { decodeRamps } from "./marble.js";
 import { roomThumb, stamp } from "./svg.js";
+import { SKINS } from "./draw.js";
 import { humanizeReason } from "./wallet.js";
 
 const LAYOUT = 2;
@@ -22,7 +23,7 @@ export function createReferee({ backend, where }) {
     b.type = "button";
     b.className = "case";
     b.setAttribute("aria-pressed", "false");
-    b.append(roomThumb({ bells: bellsFor(0, LAYOUT), ramps: decodeRamps(c.ramps), builder: "case" + i, entry: [51200] }));
+    b.append(roomThumb({ bells: bellsFor(0, LAYOUT), ramps: decodeRamps(c.ramps), builder: "case" + i, entry: [51200], skin: SKINS[i] }));
     const s = document.createElement("span");
     s.textContent = c.name;
     b.append(s);

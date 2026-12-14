@@ -12,18 +12,28 @@ export const THEME = {
   ok: "#2F6B4F",
 };
 
-// Builder colours: each must hold 3:1 against the paper. Chosen by hashing the address.
+// Every room has its own paint: the board, and a deep shade of it for the walls around the board.
+export const SKINS = [
+  { board: "#2B5CFF", wall: "#0B1C66" }, // cobalt
+  { board: "#B3175F", wall: "#4A0629" }, // raspberry
+  { board: "#007F86", wall: "#00343B" }, // lagoon
+  { board: "#6A3DF0", wall: "#260E70" }, // violet
+  { board: "#12804A", wall: "#06361F" }, // billiard
+];
+export const skinFor = (parentId) => SKINS[parentId % SKINS.length];
+
+// Builder colours: bright, because ramps sit on painted boards with an ink outline. Chosen by hashing the address.
 export const BUILDER_COLORS = [
-  "#C73A22", // vermilion
-  "#B25F0C", // burnt orange
-  "#7F7100", // olive
-  "#2C8048", // green
-  "#0D7C80", // teal
-  "#2A5FC4", // blue
-  "#5B43BE", // violet
-  "#A0369C", // plum
-  "#BE3566", // rose
-  "#5C6A22", // moss
+  "#FF5A2B", // vermilion
+  "#FF9F1C", // orange
+  "#B8F23C", // lime
+  "#3FE0A8", // mint
+  "#6FD3FF", // sky
+  "#FF8FC7", // pink
+  "#C9B3FF", // lilac
+  "#FFF3D6", // cream
+  "#FF7D6B", // coral
+  "#E4F04D", // citron
 ];
 
 export function hashAddr(addr) {
@@ -75,8 +85,8 @@ export function drawRamp(ctx, p, color, o = {}) {
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   if (o.selected) {
-    ctx.strokeStyle = "rgba(35,28,20,.16)";
-    ctx.lineWidth = 5.2;
+    ctx.strokeStyle = "rgba(255,255,255,.34)";
+    ctx.lineWidth = 5.6;
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
@@ -148,7 +158,7 @@ export function drawRamp(ctx, p, color, o = {}) {
 export function drawBell(ctx, [x, y], o = {}) {
   ctx.save();
   if (o.flash > 0.02) {
-    ctx.strokeStyle = `rgba(201,138,0,${0.7 * o.flash})`;
+    ctx.strokeStyle = `rgba(255,210,63,${0.95 * o.flash})`;
     ctx.lineWidth = 0.7;
     ctx.beginPath();
     ctx.arc(x, y, 3.4 + (1 - o.flash) * 7, 0, 7);
@@ -182,19 +192,22 @@ export function drawBell(ctx, [x, y], o = {}) {
 export function drawMarble(ctx, x, y, r = 3, alpha = 1) {
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.fillStyle = "rgba(35,28,20,.16)";
+  ctx.fillStyle = "rgba(21,18,14,.28)";
   ctx.beginPath();
   ctx.ellipse(x + 0.5, y + r * 0.95, r * 0.9, r * 0.28, 0, 0, 7);
   ctx.fill();
   const g = ctx.createRadialGradient(x - r * 0.4, y - r * 0.45, r * 0.1, x, y, r);
-  g.addColorStop(0, "#5E5448");
-  g.addColorStop(0.45, "#2A2118");
-  g.addColorStop(1, "#120D08");
+  g.addColorStop(0, "#FFFFFF");
+  g.addColorStop(0.5, "#FFF6DF");
+  g.addColorStop(1, "#E2C9A0");
   ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.arc(x, y, r, 0, 7);
+  ctx.arc(x, y, r - 0.25, 0, 7);
   ctx.fill();
-  ctx.fillStyle = "rgba(255,255,255,.9)";
+  ctx.lineWidth = 0.6;
+  ctx.strokeStyle = THEME.ink;
+  ctx.stroke();
+  ctx.fillStyle = "#fff";
   ctx.beginPath();
   ctx.ellipse(x - r * 0.38, y - r * 0.42, r * 0.22, r * 0.14, -0.7, 0, 7);
   ctx.fill();

@@ -2,14 +2,14 @@
 // Rooms are simulated client-side with marble.js from the parent's exit state.
 import { simulate, S } from "./marble.js";
 import { createFx } from "./fx.js";
-import { THEME, drawBell, builderColor, shortAddr, drawRamp, drawMarble, pathPoint, rampLenUnits, prefersReducedMotion } from "./draw.js";
+import { THEME, drawBell, builderColor, shortAddr, drawRamp, drawMarble, pathPoint, rampLenUnits, prefersReducedMotion, skinFor } from "./draw.js";
 
 const ROOM_H = 75;
 const STEPS_PER_SEC = 70;
 const LOOP_PAUSE = 45; // steps of rest at the bottom before replaying
 const MAX_COL = 540; // widest the 100 unit column gets, in px
 
-export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect }) {
+export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect, onSlot }) {
   const ctx = canvas.getContext("2d");
   let cssW = 0;
   let cssH = 0;
@@ -190,7 +190,7 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
 
   function draw(now) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = THEME.paper3;
+    ctx.fillStyle = THEME.ink;
     ctx.fillRect(0, 0, cssW, cssH);
     if (!rooms.length && !segs.length) return;
     const { colW, colX, scale } = metrics();
@@ -202,29 +202,30 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
       const top = toY(i * ROOM_H);
       const h = ROOM_H * scale;
       const isSlot = i === rooms.length;
-      ctx.fillStyle = i % 2 ? THEME.paper2 : THEME.paper;
+      const skin = skinFor(isSlot ? (rooms.length ? rooms[i - 1].id : 0) : rooms[i].parent);
+      ctx.fillStyle = isSlot ? skin.wall : skin.board;
       ctx.fillRect(colX, top, colW, h + 1);
-      ctx.fillStyle = "rgba(21,18,14,.12)";
+      ctx.fillStyle = "rgba(255,255,255,.17)";
       ctx.beginPath();
       for (let v = 5; v < ROOM_H; v += 5)
         for (let u = v % 10 ? 5 : 2.5; u < 100; u += 5) {
           const x = colX + u * scale;
           const y = top + v * scale;
-          ctx.moveTo(x + 1, y);
-          ctx.arc(x, y, 1, 0, 7);
+          ctx.moveTo(x + 1.4, y);
+          ctx.arc(x, y, 1.4, 0, 7);
         }
       ctx.fill();
       // room boundary
       ctx.strokeStyle = THEME.ink;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 6;
       ctx.beginPath();
       ctx.moveTo(colX, top + 0.5);
       ctx.lineTo(colX + colW, top + 0.5);
       ctx.stroke();
       if (i === selectedIdx) {
-        ctx.strokeStyle = THEME.accent;
-        ctx.lineWidth = 3;
-        ctx.strokeRect(colX + 4, top + 2, colW - 8, h - 3);
+        ctx.strokeStyle = "#FFC21A";
+        ctx.lineWidth = 5;
+        ctx.strokeRect(colX + 5, top + 6, colW - 10, h - 11);
       }
       if (isSlot) drawSlot(colX, top, colW, h, scale);
       else drawRoomLabel(rooms[i], colX, top, scale, i);
@@ -269,7 +270,7 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
         ripples.splice(i, 1);
         continue;
       }
-      ctx.strokeStyle = `rgba(35,28,20,${0.32 * (1 - age / 0.6)})`;
+      ctx.strokeStyle = `rgba(255,255,255,${0.7 * (1 - age / 0.6)})`;
       ctx.lineWidth = 0.5;
       ctx.beginPath();
       ctx.arc(ripples[i].x, ripples[i].y, 3 + age * 9, 0, 7);
@@ -279,7 +280,7 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
     if (segs.length) {
       for (let i = 0; i < trail.length; i++) {
         const f = (i + 1) / trail.length;
-        ctx.fillStyle = `rgba(35,28,20,${0.12 * f})`;
+        ctx.fillStyle = `rgba(255,255,255,${0.2 * f})`;
         ctx.beginPath();
         ctx.arc(trail[i][0], trail[i][1], 3 * f * 0.8, 0, 7);
         ctx.fill();
@@ -308,12 +309,12 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
     ctx.beginPath();
     ctx.arc(colX + 16, y, 5, 0, 7);
     ctx.fill();
-    ctx.fillStyle = THEME.ink;
+    ctx.fillStyle = "#FFF9EA";
     ctx.font = '700 13px "Inter", system-ui, sans-serif';
     const label = "Room " + room.id;
     ctx.fillText(label, colX + 28, y);
     const w = ctx.measureText(label).width;
-    ctx.fillStyle = THEME.ink2;
+    ctx.fillStyle = "#FFF9EA";
     ctx.font = '12.5px "JetBrains Mono", ui-monospace, monospace';
     ctx.fillText(shortAddr(room.builder), colX + 28 + w + 8, y);
     ctx.restore();
@@ -321,19 +322,19 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
 
   function drawSlot(colX, top, colW, h, scale) {
     ctx.save();
-    ctx.strokeStyle = THEME.accent;
-    ctx.lineWidth = 2;
-    ctx.setLineDash([8, 7]);
+    ctx.strokeStyle = "#FFC21A";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([10, 8]);
     ctx.strokeRect(colX + 10, top + 12, colW - 20, h - 24);
     ctx.setLineDash([]);
-    ctx.fillStyle = THEME.accent;
+    ctx.fillStyle = "#FFC21A";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = '700 17px "Inter", system-ui, sans-serif';
     ctx.fillText("Your room goes here", colX + colW / 2, top + h * 0.5);
-    ctx.fillStyle = THEME.ink2;
+    ctx.fillStyle = "#FFF9EA";
     ctx.font = '13.5px "Inter", system-ui, sans-serif';
-    ctx.fillText("The marble is already on its way", colX + colW / 2, top + h * 0.5 + 24);
+    ctx.fillText("Tap to step inside", colX + colW / 2, top + h * 0.5 + 24);
     ctx.restore();
   }
 
@@ -363,6 +364,7 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
       const rect = canvas.getBoundingClientRect();
       const wy = camTop + (e.clientY - rect.top) / metrics().scale;
       const idx = Math.floor(wy / ROOM_H);
+      if (idx === rooms.length) onSlot && onSlot();
       if (idx >= 0 && idx < rooms.length) {
         selectedIdx = idx;
         onSelect && onSelect(idx);
