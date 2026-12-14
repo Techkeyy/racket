@@ -2,7 +2,7 @@
 
 **An endless marble run that strangers build together, one room at a time. The blockchain is the referee.**
 
-**[Play it](https://racket-run.vercel.app)** · **[Play with demo rooms](https://racket-run.vercel.app/?demo=1)** · **[The contract, live on the Onyx testnet](https://onyx.testnets.gno.land/r/g1xl2gp6v82f6a3hsgeghtlqnj0hl7jlmy6dugkp/racket/v1)** · [Rules and physics](SPEC.md)
+**[Play it](https://racket-run.vercel.app)** · **[Watch the two-minute film](https://youtu.be/qGuO3aNuTI4)** · **[Play with demo rooms](https://racket-run.vercel.app/?demo=1)** · **[The contract, live on the Onyx testnet](https://onyx.testnets.gno.land/r/g1xl2gp6v82f6a3hsgeghtlqnj0hl7jlmy6dugkp/racket/v1)** · [Rules and physics](SPEC.md)
 
 ![The preview that greets a new player: a hand draws two ramps, each one rings another bell, and swapping wood for a spring rings the third](docs/play.gif)
 
