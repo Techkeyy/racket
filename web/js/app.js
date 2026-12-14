@@ -7,6 +7,7 @@ import { createHero } from "./hero.js";
 import { createReferee } from "./referee.js";
 import { createPage } from "./page.js";
 import { createRoom } from "./room.js";
+import { createGuide } from "./guide.js";
 import { builderColor, shortAddr, skinFor, THEME } from "./draw.js";
 import { RULES } from "./marble.js";
 import { bellsFor, LAYOUTS } from "./bells.js";
@@ -84,8 +85,15 @@ const gameRoom = createRoom({
     // pressing Play asks for a game, and this one is half sound
     if (!sound.on && !muted && sound.supported() && navigator.userActivation?.isActive) sound.set(true);
     syncActive();
+    offerGuide();
   },
-  onLeave: syncActive,
+  onLeave() {
+    if (guide.open) {
+      guide.stop();
+      if (S.parent) setLayout(S.layout); // give the board back its own room
+    }
+    syncActive();
+  },
 });
 const page = createPage({
   onSection(id) {
@@ -291,6 +299,34 @@ const builder = createBuilder($("buildCanvas"), {
   onRing: (i) => gameRoom.ring(i),
 });
 
+// ---- the preview ----
+const GUIDE_KEY = "racket:v1:preview-seen";
+const guide = createGuide({
+  builder,
+  onStart: () => setNote(""),
+  onWin: () => gameRoom.party(),
+  onEnd() {
+    try {
+      localStorage.setItem(GUIDE_KEY, "1");
+    } catch {
+      /* storage can be blocked; it will just be offered again */
+    }
+    setLayout(S.layout);
+    $("buildCanvas").focus({ preventScroll: true });
+  },
+});
+/** Plays the preview the first time someone is in the room and the room is ready. */
+function offerGuide() {
+  if (!gameRoom.inside || !S.parent || !S.ready || guide.open) return;
+  try {
+    if (localStorage.getItem(GUIDE_KEY)) return;
+  } catch {
+    return;
+  }
+  guide.start(S.parent.id);
+}
+$("guideBtn").addEventListener("click", () => S.ready && guide.start(S.parent.id));
+
 function setNote(t) {
   $("note").textContent = t || "";
 }
@@ -359,6 +395,8 @@ function setLayout(i) {
 
 async function openBuilder(parent) {
   S.parent = parent;
+  S.ready = false;
+  guide.stop();
   const acct = adenaAvailable() ? await peekAccount(window.adena) : null;
   if (S.parent !== parent) return;
   S.userColor = acct ? builderColor(acct.address) : "#FF5A2B";
@@ -371,6 +409,8 @@ async function openBuilder(parent) {
   gameRoom.paint(skinFor(parent.id));
   renderLayouts(parent);
   setLayout(parent.id === 0 ? 2 : 0); // the gentlest bells for the very first room
+  S.ready = true;
+  offerGuide();
 }
 
 $("branchBtn").addEventListener("click", async () => {
@@ -380,6 +420,7 @@ $("branchBtn").addEventListener("click", async () => {
 });
 
 function onBuilderChange(st) {
+  if (guide.open) return gameRoom.light(st.sim.rings); // the preview only plays with the lights
   const { tone, title, text, ready } = st.status;
   const solvedWith = ready ? st.ramps.length : 0;
   if (!solvedWith || solvedWith !== S.solvedWith) {

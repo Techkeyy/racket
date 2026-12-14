@@ -51,6 +51,7 @@ export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
   let drag = null;
   let ghostT = 0;
   let touchedOnce = false;
+  let locked = false; // the preview is drawing, so the visitor's hands are off
   let justAdded = -1;
   let justAddedAt = 0;
   const reduced = prefersReducedMotion();
@@ -177,7 +178,7 @@ export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
   // ---- pointer ----
 
   canvas.addEventListener("pointerdown", (e) => {
-    if (!open) return;
+    if (!open || locked) return;
     e.preventDefault();
     canvas.focus({ preventScroll: true });
     canvas.setPointerCapture(e.pointerId);
@@ -292,7 +293,7 @@ export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
   canvas.addEventListener("pointercancel", finish);
 
   canvas.addEventListener("keydown", (e) => {
-    if (!open) return;
+    if (!open || locked) return;
     const step = e.shiftKey ? 5 : 1;
     if (e.key === "[" || e.key === "]") {
       if (!ramps.length) return;
@@ -552,6 +553,7 @@ export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
       sel = -1;
       undoStack = [];
       touchedOnce = ramps.length > 0 || opts.ghost === false;
+      locked = !!opts.locked;
       justAdded = -1;
       open = true;
       resize();
@@ -568,6 +570,12 @@ export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
     undo,
     remove,
     setKind,
+    /** Puts these ramps on the board during the preview. */
+    lesson(next, selected = -1) {
+      ramps = next.map((p) => p.slice());
+      sel = selected;
+      recompute();
+    },
     /** Stops the marble (and its sound) while the editor is off screen. */
     setActive(on) {
       if (!sim || on === open) return;

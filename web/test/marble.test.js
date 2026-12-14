@@ -159,3 +159,11 @@ test("chain: room 0 has no ramps or builder", () => {
   assert.equal(r.builder, "");
   assert.deepEqual(r.children, [1]);
 });
+
+import { LESSON, STEPS } from "../js/guide.js";
+
+test("preview: no ramps ring nothing, then each step rings one more bell", () => {
+  const rung = STEPS.map((s) => simulate(LESSON.start, s.ramps, { bells: LESSON.bells }).rings.filter((r) => r >= 0).length);
+  assert.deepEqual(rung, [0, 1, 2, 3, 3]);
+  assert.ok(STEPS.every((s) => s.ramps.every((r) => !rampProblem(r))));
+});
