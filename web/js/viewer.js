@@ -2,7 +2,7 @@
 // Rooms are simulated client-side with marble.js from the parent's exit state.
 import { simulate, S } from "./marble.js";
 import { ringSteps } from "./bells.js";
-import { THEME, drawBell, builderColor, shortAddr, drawPlank, drawMarble, pathPoint, plankLenUnits, prefersReducedMotion } from "./draw.js";
+import { THEME, drawBell, builderColor, shortAddr, drawRamp, drawMarble, pathPoint, rampLenUnits, prefersReducedMotion } from "./draw.js";
 
 const ROOM_H = 75;
 const STEPS_PER_SEC = 70;
@@ -30,7 +30,7 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
   let raf = 0;
   let firstPass = true;
   let mismatches = [];
-  const reactions = new Map(); // "room:plank" -> {t, impact}
+  const reactions = new Map(); // "room:ramp" -> {t, impact}
   const ripples = [];
   const trail = [];
   const reduced = prefersReducedMotion();
@@ -62,13 +62,13 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
     let state = run.start;
     let acc = 0;
     rooms.forEach((room, i) => {
-      const sim = simulate(state, room.planks, { track: true });
+      const sim = simulate(state, room.ramps, { track: true });
       if (!sim.ok || sim.exit.join() !== room.exit.join()) mismatches.push(room.id);
       segs.push({ room: i, sim });
       cum.push(acc);
-      sim.hits.forEach(([step, plank, impact]) => {
-        const p = room.planks[plank];
-        hitEvents.push({ t: acc + step, room: i, plank, impact, len: plankLenUnits(p), kind: p[4], at: pathPoint(sim.path, step) });
+      sim.hits.forEach(([step, ramp, impact]) => {
+        const p = room.ramps[ramp];
+        hitEvents.push({ t: acc + step, room: i, ramp, impact, len: rampLenUnits(p), kind: p[4], at: pathPoint(sim.path, step) });
       });
       const rings = room.bells ? ringSteps(sim.path, room.bells) : [];
       rings
@@ -144,7 +144,7 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
         sound && sound.bell(h.order);
         continue;
       }
-      reactions.set(h.room + ":" + h.plank, { t: now, impact: h.impact });
+      reactions.set(h.room + ":" + h.ramp, { t: now, impact: h.impact });
       ripples.push({ t: now, x: h.at[0], y: h.room * ROOM_H + h.at[1], kind: h.kind });
       sound && sound.play(h.len, h.kind, h.impact);
     }
@@ -230,7 +230,7 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
       else drawRoomLabel(rooms[i], colX, top, scale, i);
     }
 
-    // planks and marble in unit space
+    // ramps and marble in unit space
     ctx.save();
     ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * colX, dpr * (-camTop * scale));
     for (let i = first; i < Math.min(rooms.length, lastRoom + 1); i++) {
@@ -243,7 +243,7 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
         const age = r ? (now - r.t) / 1000 : 9;
         drawBell(ctx, b, { lit: age < 4, swing: Math.exp(-age * 3) * Math.sin(age * 22) * 0.5, flash: Math.exp(-age * 4) });
       });
-      room.planks.forEach((p, k) => {
+      room.ramps.forEach((p, k) => {
         const r = reactions.get(i + ":" + k);
         let wobble = 0;
         let flash = 0;
@@ -258,7 +258,7 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
             pulse = 0.9 * decay * Math.abs(Math.sin(age * 34));
           } else reactions.delete(i + ":" + k);
         }
-        drawPlank(ctx, p, color, { wobble, flash, pulse });
+        drawRamp(ctx, p, color, { wobble, flash, pulse });
       });
       ctx.restore();
     }

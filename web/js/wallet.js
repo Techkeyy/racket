@@ -7,8 +7,8 @@ export function gnowebPath(net) {
 }
 
 /** The prefilled gnoweb form, for people without Adena. */
-export function gnowebFormUrl(net, parent, planksText) {
-  return `${net.gnoweb}${gnowebPath(net)}$help&func=Build&parent=${encodeURIComponent(parent)}&planks=${encodeURIComponent(planksText)}`;
+export function gnowebFormUrl(net, parent, rampsText) {
+  return `${net.gnoweb}${gnowebPath(net)}$help&func=Build&parent=${encodeURIComponent(parent)}&ramps=${encodeURIComponent(rampsText)}`;
 }
 
 export function realmUrl(net) {
@@ -19,13 +19,13 @@ export function realmUrl(net) {
 export function humanizeReason(raw) {
   const text = String(raw || "").replace(/\s+/g, " ").trim();
   if (!text) return "";
-  const missed = text.match(/missed plank (\d+)/i);
-  if (missed) return `Plank ${missed[1]} isn't touched by the marble.`;
+  const missed = text.match(/missed ramp (\d+)/i);
+  if (missed) return `Ramp ${missed[1]} isn't touched by the marble.`;
   if (/\bstuck\b/i.test(text)) return "The marble gets stuck in this room.";
   if (/\bescaped\b/i.test(text)) return "The marble flies out of the top of this room.";
   if (/insufficient|not enough|balance/i.test(text)) return "This account doesn't have enough coins to pay the network fee.";
-  if (/too short/i.test(text)) return "A plank is too short.";
-  if (/too long/i.test(text)) return "A plank is too long.";
+  if (/too short/i.test(text)) return "A ramp is too short.";
+  if (/too long/i.test(text)) return "A ramp is too long.";
   const m = text.match(/(?:panic|error|msg)\s*[:=]\s*(.{1,240})/i);
   return (m ? m[1] : text).slice(0, 260);
 }
@@ -72,10 +72,10 @@ export function classifyAdena(res) {
 export const adenaAvailable = () => typeof window !== "undefined" && !!window.adena;
 
 /**
- * Connects, then asks Adena to sign and send Build(parent, planks).
+ * Connects, then asks Adena to sign and send Build(parent, ramps).
  * onState gets "connecting" | "approving". Resolves with { status, ... } and never throws.
  */
-export async function signBuild({ adena, net, parent, planksText, onState }) {
+export async function signBuild({ adena, net, parent, rampsText, onState }) {
   try {
     onState && onState("connecting");
     let est;
@@ -103,7 +103,7 @@ export async function signBuild({ adena, net, parent, planksText, onState }) {
       messages: [
         {
           type: "/vm.m_call",
-          value: { caller: address, send: "", pkg_path: net.realm, func: "Build", args: [String(parent), planksText] },
+          value: { caller: address, send: "", pkg_path: net.realm, func: "Build", args: [String(parent), rampsText] },
         },
       ],
       memo: "",

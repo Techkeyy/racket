@@ -70,19 +70,19 @@ function openRoom() {
 }
 
 function show(st) {
-  const n = st.planks.length;
+  const n = st.ramps.length;
   let text = st.status.text;
   if (st.status.ready && par) text += n < par ? " You beat the computer!" : n === par ? " That's as few ramps as the computer could find." : ` The computer found a way with ${par}.`;
   $("status").textContent = text;
   $("status").dataset.tone = st.status.tone;
-  $("count").textContent = `${plural(n, "ramp")} of ${BELL_RULES.maxPlanks}. ${par === null ? "Checking how few it takes..." : par ? `It can be done with ${par}.` : "This one looks very hard. Try different bells."}`;
+  $("count").textContent = `${plural(n, "ramp")} of ${BELL_RULES.maxRamps}. ${par === null ? "Checking how few it takes..." : par ? `It can be done with ${par}.` : "This one looks very hard. Try different bells."}`;
   const sel = st.selected;
   $("undoBtn").disabled = !st.canUndo;
-  $("plankTools").dataset.active = String(sel >= 0);
+  $("rampTools").dataset.active = String(sel >= 0);
   $("toolsLabel").textContent = sel >= 0 ? `Ramp ${sel + 1} selected` : "Tap a ramp to change it";
   for (const [id, k] of [["woodBtn", 0], ["springBtn", 1]]) {
     $(id).disabled = sel < 0;
-    $(id).setAttribute("aria-pressed", String(sel >= 0 && st.planks[sel][4] === k));
+    $(id).setAttribute("aria-pressed", String(sel >= 0 && st.ramps[sel][4] === k));
   }
   $("deleteBtn").disabled = sel < 0;
   $("nextBtn").setAttribute("aria-disabled", String(!st.status.ready));
@@ -101,7 +101,7 @@ $("nextBtn").addEventListener("click", () => {
   const st = builder.getState();
   if (!st.status.ready) return ($("note").textContent = "Not yet. Ring all three bells first.");
   const id = rooms.length + 1;
-  rooms.push({ id, builder: `You, ${plural(st.planks.length, "ramp")}`, bells: bellsFor(rooms.length, layout), planks: st.planks, exit: st.sim.exit });
+  rooms.push({ id, builder: `You, ${plural(st.ramps.length, "ramp")}`, bells: bellsFor(rooms.length, layout), ramps: st.ramps, exit: st.sim.exit });
   layout = 0;
   save();
   openRoom();

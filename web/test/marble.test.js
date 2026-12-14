@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { simulate, checksum, encodePlanks, decodePlanks, plankProblem } from "../js/marble.js";
+import { simulate, checksum, encodeRamps, decodeRamps, rampProblem } from "../js/marble.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const vectors = JSON.parse(readFileSync(join(here, "../../testdata/vectors.json"), "utf8"));
@@ -12,7 +12,7 @@ test("vectors file has 160 cases", () => assert.equal(vectors.length, 160));
 
 vectors.forEach((v, i) => {
   test(`vector ${i}: ${v.reason || "ok"}`, () => {
-    const r = simulate(v.start, v.planks, { track: true });
+    const r = simulate(v.start, v.ramps, { track: true });
     assert.equal(r.ok, v.ok, "ok");
     assert.equal(r.reason, v.reason, "reason");
     assert.deepEqual(r.exit, v.exit, "exit");
@@ -23,23 +23,23 @@ vectors.forEach((v, i) => {
   });
 });
 
-test("plank wire format round trips", () => {
+test("ramp wire format round trips", () => {
   const s = "12,20,60,30,0;40,50,80,44,1";
-  assert.equal(encodePlanks(decodePlanks(s)), s);
-  assert.equal(decodePlanks(""). length, 0);
+  assert.equal(encodeRamps(decodeRamps(s)), s);
+  assert.equal(decodeRamps(""). length, 0);
 });
 
-test("plank rules", () => {
-  assert.equal(plankProblem([12, 20, 60, 30, 0]), "");
-  assert.match(plankProblem([12, 20, 14, 20, 0]), /short/);
-  assert.match(plankProblem([0, 20, 100, 20, 0]), /long/);
-  assert.match(plankProblem([12, 5, 40, 20, 0]), /high|low/);
+test("ramp rules", () => {
+  assert.equal(rampProblem([12, 20, 60, 30, 0]), "");
+  assert.match(rampProblem([12, 20, 14, 20, 0]), /short/);
+  assert.match(rampProblem([0, 20, 100, 20, 0]), /long/);
+  assert.match(rampProblem([12, 5, 40, 20, 0]), /high|low/);
 });
 
-import { noteIndexForLength, volumeForImpact, plankFreq, midiForIndex } from "../js/sound.js";
+import { noteIndexForLength, volumeForImpact, rampFreq, midiForIndex } from "../js/sound.js";
 
-test("sound: longer planks are lower, notes stay on the pentatonic scale", () => {
-  assert.ok(plankFreq(60, 0) < plankFreq(8, 0));
+test("sound: longer ramps are lower, notes stay on the pentatonic scale", () => {
+  assert.ok(rampFreq(60, 0) < rampFreq(8, 0));
   for (let len = 8; len <= 60; len++) {
     const semis = midiForIndex(noteIndexForLength(len)) % 12; // C is 0 when base is 60
     assert.ok([0, 2, 4, 7, 9].includes(semis), `len ${len} -> ${semis}`);
@@ -60,10 +60,10 @@ test("status text for the main builder situations", () => {
   assert.match(statusFor([], sim("")).text, /Drag anywhere/);
   assert.match(statusFor([P[0], P[0], P[0]], sim("stuck")).text, /stuck/);
   assert.match(statusFor([P[0], P[0], P[0]], sim("escaped")).text, /top/);
-  const m = statusFor([P[0], P[0], P[0]], sim("missed plank 3"));
-  assert.match(m.text, /Plank 3 isn't touched yet/);
+  const m = statusFor([P[0], P[0], P[0]], sim("missed ramp 3"));
+  assert.match(m.text, /Ramp 3 isn't touched yet/);
   assert.equal(m.missed, 2);
-  assert.match(statusFor([P[0]], sim("")).text, /Add 2 more planks/);
+  assert.match(statusFor([P[0]], sim("")).text, /Add 2 more ramps/);
   const ok = statusFor([P[0], P[0], P[0]], sim(""));
   assert.equal(ok.ready, true);
   assert.match(ok.text, /It works. Add it to the run/);
@@ -74,18 +74,18 @@ import { classifyAdena, humanizeReason, gnowebFormUrl, signBuild } from "../js/w
 test("wallet: cancel, failure and success are told apart", () => {
   assert.equal(classifyAdena({ code: 4000, status: "failure", type: "TRANSACTION_REJECTED" }).status, "cancelled");
   assert.equal(classifyAdena({ code: 0, status: "success", type: "TRANSACTION_SUCCESS", data: { hash: "x" } }).status, "success");
-  const f = classifyAdena({ code: 4001, status: "failure", type: "TRANSACTION_FAILED", data: { error: { message: "panic: missed plank 2" } } });
+  const f = classifyAdena({ code: 4001, status: "failure", type: "TRANSACTION_FAILED", data: { error: { message: "panic: missed ramp 2" } } });
   assert.equal(f.status, "failed");
-  assert.equal(f.reason, "Plank 2 isn't touched by the marble.");
+  assert.equal(f.reason, "Ramp 2 isn't touched by the marble.");
   assert.equal(classifyAdena({ code: 2000, status: "failure", type: "WALLET_LOCKED" }).status, "failed");
   assert.equal(humanizeReason("insufficient coins to pay fee"), "This account doesn't have enough coins to pay the network fee.");
 });
 
 test("wallet: gnoweb fallback link is prefilled", () => {
-  const net = { gnoweb: "https://onyx.testnets.gno.land", realm: "gno.land/r/g1abc/racket/v0" };
+  const net = { gnoweb: "https://onyx.testnets.gno.land", realm: "gno.land/r/g1abc/racket/v1" };
   assert.equal(
     gnowebFormUrl(net, 7, "1,10,30,20,0;2,3"),
-    "https://onyx.testnets.gno.land/r/g1abc/racket/v0$help&func=Build&parent=7&planks=1%2C10%2C30%2C20%2C0%3B2%2C3"
+    "https://onyx.testnets.gno.land/r/g1abc/racket/v1$help&func=Build&parent=7&ramps=1%2C10%2C30%2C20%2C0%3B2%2C3"
   );
 });
 
@@ -96,8 +96,8 @@ test("wallet: signBuild sends the Build call with network info", async () => {
     GetAccount: async () => ({ code: 0, data: { address: "g1me", coins: "5000000ugnot" } }),
     DoContract: async (tx) => (calls.push(tx), { code: 0, status: "success", data: { hash: "h" } }),
   };
-  const net = { realm: "gno.land/r/x/racket/v0", chainId: "onyx-1", rpc: "https://rpc", label: "Onyx" };
-  const r = await signBuild({ adena, net, parent: 4, planksText: "1,10,30,20,0" });
+  const net = { realm: "gno.land/r/x/racket/v1", chainId: "onyx-1", rpc: "https://rpc", label: "Onyx" };
+  const r = await signBuild({ adena, net, parent: 4, rampsText: "1,10,30,20,0" });
   assert.equal(r.status, "success");
   const m = calls[0].messages[0];
   assert.equal(m.type, "/vm.m_call");
@@ -113,7 +113,7 @@ test("wallet: user cancel is reported as cancelled", async () => {
     GetAccount: async () => ({ data: { address: "g1me", coins: "0ugnot" } }),
     DoContract: async () => ({ code: 4000, status: "failure", type: "TRANSACTION_REJECTED" }),
   };
-  const r = await signBuild({ adena, net: { realm: "r", chainId: "c", rpc: "u" }, parent: 1, planksText: "x" });
+  const r = await signBuild({ adena, net: { realm: "r", chainId: "c", rpc: "u" }, parent: 1, rampsText: "x" });
   assert.equal(r.status, "cancelled");
 });
 
@@ -126,15 +126,15 @@ test("chain: parses a qeval string with Go escapes into Run lines", () => {
   assert.equal(rooms.length, 2);
   assert.equal(rooms[0].id, 2);
   assert.deepEqual(rooms[0].exit, [39365, 398, 265, 542]);
-  assert.deepEqual(rooms[0].planks[0], [5, 61, 29, 68, 1]);
+  assert.deepEqual(rooms[0].ramps[0], [5, 61, 29, 68, 1]);
   assert.deepEqual(rooms[0].children, [3]);
   assert.deepEqual(rooms[1].exit, [52731, 213, -532, 655]);
   assert.equal(fromBase64(toBase64("héllo")), "héllo");
 });
 
-test("chain: room 0 has no planks or builder", () => {
+test("chain: room 0 has no ramps or builder", () => {
   const [r] = parseRun("0|0|0|0||51200,0,0,0|0||1");
-  assert.deepEqual(r.planks, []);
+  assert.deepEqual(r.ramps, []);
   assert.equal(r.builder, "");
   assert.deepEqual(r.children, [1]);
 });

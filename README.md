@@ -4,11 +4,11 @@
 
 **[Open the run](https://racket-run.vercel.app)** · **[Try the builder with demo data, no wallet](https://racket-run.vercel.app/?demo=1)** · [Rules and physics](SPEC.md) · [![ci](https://github.com/Techkeyy/racket/actions/workflows/ci.yml/badge.svg)](https://github.com/Techkeyy/racket/actions/workflows/ci.yml)
 
-A marble rolls down through rooms, each built by a different person. You add the next one: place 3 to 8 planks, watch the path change as you drag, and sign. [Gno.land](https://gno.land) then rolls the marble through your room itself. If it gets stuck or misses a plank, the room is refused. If it works, it joins the run with your address on it, and nobody can ever change it.
+A marble rolls down through rooms, each built by a different person. You add the next one: place 3 to 8 ramps, watch the path change as you drag, and sign. [Gno.land](https://gno.land) then rolls the marble through your room itself. If it gets stuck or misses a ramp, the room is refused. If it works, it joins the run with your address on it, and nobody can ever change it.
 
-Every plank plays a note when the marble hits it, so the run makes a racket.
+Every ramp plays a note when the marble hits it, so the run makes a racket.
 
-![Placing a plank in the room builder, with the marble's predicted path drawn as dots](docs/builder.png)
+![Placing a ramp in the room builder, with the marble's predicted path drawn as dots](docs/builder.png)
 
 <sub>Built for the Gnome Tavern Hackathon on Gno.land. The picture shows demo data.</sub>
 
@@ -22,8 +22,8 @@ Racket replaces that review queue with a rule. The marble uses whole-number phys
 
 1. **You build.** The marble drops in exactly as it left the room above: same place, same speed.
 2. **Your browser previews.** It runs the same physics as the chain and tells you what is missing in plain words.
-3. **You sign** one transaction, `Build(parent, planks)`.
-4. **The chain simulates** up to 900 steps and checks that the marble left through the bottom and touched every plank.
+3. **You sign** one transaction, `Build(parent, ramps)`.
+4. **The chain simulates** up to 900 steps and checks that the marble left through the bottom and touched every ramp.
 5. **The room is stored** with its builder, or refused with the reason. A refused room stores nothing.
 
 Anyone can build under any room, so the run can fork. The main run follows the branch that has passed the marble through the most hands.
@@ -32,10 +32,10 @@ Anyone can build under any room, so the run can fork. The main run follows the b
 
 | Attempt | What happens | Checked by |
 |---|---|---|
-| A room where the marble gets stuck, flies out of the top or misses a plank | Refused, with the reason | `racket_test.gno`, `TestRefusals` |
+| A room where the marble gets stuck, flies out of the top or misses a ramp | Refused, with the reason | `racket_test.gno`, `TestRefusals` |
 | Browser and chain disagree about a path | 160 shared cases, including a 40-room run, must match in Gno, JavaScript and Python | `testdata/vectors.json`, all three CI jobs |
 | A nasty room that leaves the marble somewhere hopeless | 490 extreme entries, up to top speed into a wall, could all be continued | `web/test/deadends.test.js` |
-| Malformed or huge plank lists | One strict spelling, refused otherwise | `TestMalformedPlanks` |
+| Malformed or huge ramp lists | One strict spelling, refused otherwise | `TestMalformedRamps` |
 | Coins sent along by mistake | Refused, because nothing could ever send them back | `TestCoinsAreRefused` |
 | Another contract calling `Build` for someone | Refused, only people build | `TestOnlyUsersBuild` |
 | Changing or deleting someone's room | No function does it, and there is no admin | [`racket.gno`](gno/r/racket/racket.gno) |

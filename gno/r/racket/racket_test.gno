@@ -10,7 +10,7 @@ import (
 	"gno.land/p/nt/testutils/v0"
 	"gno.land/p/nt/uassert/v0"
 
-	"gno.land/p/g1xl2gp6v82f6a3hsgeghtlqnj0hl7jlmy6dugkp/racket/marble/v0"
+	"gno.land/p/g1xl2gp6v82f6a3hsgeghtlqnj0hl7jlmy6dugkp/racket/marble/v1"
 )
 
 var (
@@ -18,34 +18,36 @@ var (
 	bob   = testutils.TestAddress("bob")
 )
 
-// plan[0] works under the drop and plan[i] under plan[i-1]: the first rooms of
-// the long run in testdata/vectors.json. Anyone can also repeat a room under its parent.
+// plan[i] works under room i with layout i%3, as the first rooms of the long
+// run in testdata/vectors.json: plan[0] under the drop, plan[i] under plan[i-1].
 var plan = []string{
-	"33,62,54,67,1;69,65,91,53,0;59,21,95,37,1",
-	"5,61,29,68,1;33,20,61,13,0;2,56,28,68,0;40,65,74,56,0",
-	"52,61,76,50,1;28,12,54,10,0;6,53,20,64,1",
-	"61,37,95,22,0;28,51,46,43,0;41,49,66,65,0;53,42,77,28,0;31,37,45,39,0",
-	"9,66,33,68,0;76,19,91,17,0;40,54,76,49,0",
-	"26,18,62,23,0;7,32,41,42,1;49,56,73,50,0;14,37,52,45,0",
-	"27,44,65,34,1;60,46,91,34,0;59,15,77,19,0",
-	"17,36,37,46,0;21,37,47,33,1;68,58,91,51,0",
-	"78,40,100,30,0;30,52,66,38,1;1,39,22,50,0",
-	"27,48,61,38,0;13,35,28,49,1;34,53,71,56,0",
-	"9,45,46,42,0;43,45,83,53,0;0,31,20,42,0",
-	"80,12,100,10,0;1,26,39,37,0;49,46,76,50,0;56,25,78,22,0",
+	"49,41,73,37,1;24,25,41,33,0",
+	"15,30,26,18,1;69,48,100,45,0;37,38,56,37,0",
+	"47,30,55,30,0;34,56,60,48,0;6,22,17,25,0;7,58,20,67,1",
+	"53,41,75,30,1;19,51,48,44,0;9,47,18,47,0;20,35,22,47,1;50,59,59,43,0",
+	"88,48,99,62,0;45,51,70,43,0;9,47,19,44,1;65,61,98,57,0;52,51,79,50,0;12,35,30,44,1",
+	"9,53,34,67,1;51,33,82,17,0",
+	"70,15,90,21,1;22,54,49,60,1;61,19,99,36,0",
+	"28,21,63,29,0;11,11,24,19,0;68,49,99,38,1;27,29,34,40,0",
+	"70,47,89,60,1;29,62,46,58,1;74,30,96,20,1;31,31,44,36,0;11,15,28,18,0",
+	"37,42,66,63,0;84,29,95,17,1;31,62,59,51,1;0,48,15,46,0;4,31,28,38,1;7,48,39,49,0",
+	"88,63,97,49,0;69,40,93,31,0",
+	"2,40,28,50,1;53,61,84,64,1;41,33,70,48,1",
 }
 
-// Rooms the marble cannot get through, with the state of the parent they are built under.
-// They are the refused cases of testdata/vectors.json.
+// onFour works with layout 0 under a room 4 that repeats room 2.
+const onFour = "4,65,27,64,1;38,25,48,32,0;49,29,60,28,0;68,55,88,40,1;3,25,12,14,1;83,44,95,39,0"
+
+// Rooms the marble does not get through, under rooms 1 to 4 with these exits, in layout 0.
 var refused = []struct {
 	start  marble.State
-	planks string
+	ramps  string
 	reason string
 }{
-	{marble.State{47291, 514, -895, 860}, "32,21,46,23,1;56,55,86,40,0;77,54,100,65,1;15,32,32,38,1;31,60,53,62,0;11,19,40,10,0;48,42,88,58,0;31,15,44,10,0", "missed plank 1"},
-	{marble.State{5489, 1604, -1054, 1492}, "38,55,58,65,0;2,12,42,10,0;5,24,37,33,0;72,56,90,52,0;77,54,100,47,1;57,32,85,39,0;64,55,81,40,1;30,57,61,41,0", "escaped"},
-	{marble.State{82915, 1075, 1109, 611}, "3,60,37,68,0;28,52,53,68,0;55,39,87,53,1;3,47,38,33,1;79,50,100,42,1;13,61,34,68,0;22,23,43,32,0", "stuck"},
-	{marble.State{72324, 360, -530, 1180}, "60,28,85,13,0;72,40,90,26,0;49,54,89,47,0;66,56,82,40,0;66,19,79,31,0", "missed plank 2"},
+	{marble.State{15134, 624, -99, 148}, "21,55,35,68,0;70,13,85,10,0", "missed bell 1"},
+	{marble.State{93736, 1253, -620, 1773}, "6,31,45,36,0;78,33,100,29,1;65,37,99,27,0", "missed bell 3"},
+	{marble.State{95916, 1881, -1243, 1885}, "15,25,35,19,0;77,16,100,29,0;46,55,66,68,1;15,60,34,68,0", "escaped"},
+	{marble.State{87715, 726, 667, 720}, "74,53,100,60,0", "stuck"},
 }
 
 func reset() {
@@ -64,16 +66,16 @@ func TestBuild(cur realm, t *testing.T) {
 	reset()
 	testing.SetRealm(testing.NewUserRealm(alice))
 
-	id := Build(cross(cur), 0, plan[0])
+	id := Build(cross(cur), 0, 0, plan[0])
 	uassert.Equal(t, 1, id)
 	uassert.Equal(t, "2|1|1", Stats())
-	uassert.Equal(t, "1|0|1|1|"+alice.String()+"|52731,213,-532,655|274|"+plan[0]+"|", Run(1, 1))
-	uassert.Equal(t, "0|-1|0|0||51200,0,0,0|0||1", Run(0, 5))
-	uassert.Equal(t, 2, Build(cross(cur), 1, plan[1]))
+	uassert.Equal(t, "1|0|1|1|"+alice.String()+"|31768,677,-254,1033|676|0|"+plan[0]+"|", Run(1, 1))
+	uassert.Equal(t, "0|-1|0|0||51200,0,0,0|0|0||1", Run(0, 5))
+	uassert.Equal(t, 2, Build(cross(cur), 1, 1, plan[1]))
 	// The newest first, the drop last, and the same from the tip with -1.
 	lines := strings.Split(Run(-1, 10), "\n")
 	uassert.Equal(t, 3, len(lines))
-	uassert.True(t, strings.HasPrefix(lines[0], "2|1|2|1|"+alice.String()+"|39365,398,265,542|301|"))
+	uassert.True(t, strings.HasPrefix(lines[0], "2|1|2|1|"+alice.String()+"|43746,581,-530,1004|191|1|"))
 	uassert.True(t, strings.HasSuffix(lines[1], "|"+plan[0]+"|2"))
 	uassert.Equal(t, Run(2, 10), Run(-1, 10))
 	uassert.Equal(t, "2|1|2|1", strings.Join(strings.Split(lines[0], "|")[:4], "|"))
@@ -83,8 +85,8 @@ func TestBuild(cur realm, t *testing.T) {
 func TestRun(cur realm, t *testing.T) {
 	reset()
 	testing.SetRealm(testing.NewUserRealm(alice))
-	for i, planks := range plan {
-		Build(cross(cur), i, planks)
+	for i, ramps := range plan {
+		Build(cross(cur), i, i%3, ramps)
 	}
 	uassert.Equal(t, 12, len(strings.Split(Run(-1, 12), "\n")))
 	uassert.Equal(t, 13, len(strings.Split(Run(-1, 50), "\n"))) // all the rooms and the drop
@@ -102,54 +104,60 @@ func TestRefusals(cur realm, t *testing.T) {
 
 	for _, r := range refused {
 		parent := withExit(r.start)
-		uassert.Equal(t, r.reason, Check(parent, r.planks))
+		uassert.Equal(t, r.reason, Check(parent, 0, r.ramps))
 		uassert.AbortsWithMessage(t, cur, "room refused: "+r.reason, func() {
-			Build(cross(cur), parent, r.planks)
+			Build(cross(cur), parent, 0, r.ramps)
 		})
 	}
 
 	uassert.AbortsWithMessage(t, cur, "room refused: the parent room does not exist", func() {
-		Build(cross(cur), 99, plan[0])
+		Build(cross(cur), 99, 0, plan[0])
 	})
 	uassert.AbortsWithMessage(t, cur, "room refused: the parent room does not exist", func() {
-		Build(cross(cur), -1, plan[0])
+		Build(cross(cur), -1, 0, plan[0])
 	})
-	uassert.AbortsContains(t, cur, "room refused: a room has 3 to 8 planks", func() {
-		Build(cross(cur), 0, "")
+	uassert.AbortsContains(t, cur, "room refused: ramp 1: write it", func() {
+		Build(cross(cur), 0, 0, "")
 	})
-	uassert.AbortsContains(t, cur, "room refused: plank 1: y must be 10 to 68", func() {
-		Build(cross(cur), 0, "10,5,30,20,0;"+plan[0])
+	uassert.AbortsContains(t, cur, "room refused: ramp 1: y must be 10 to 68", func() {
+		Build(cross(cur), 0, 0, "10,5,30,20,0;"+plan[0])
 	})
-	uassert.Equal(t, "the parent room does not exist", Check(-1, plan[0]))
-	uassert.Equal(t, "the parent room does not exist", Check(1000, plan[0]))
-	uassert.Equal(t, "plank 4: write it as x1,y1,x2,y2,k", Check(0, plan[0]+";1,2,3"))
-	uassert.Equal(t, "ok", Check(0, plan[0]))
+	uassert.Equal(t, "the parent room does not exist", Check(-1, 0, plan[0]))
+	uassert.Equal(t, "the parent room does not exist", Check(1000, 0, plan[0]))
+	uassert.Equal(t, "ramp 3: write it as x1,y1,x2,y2,k", Check(0, 0, plan[0]+";1,2,3"))
+	uassert.Equal(t, "ok", Check(0, 0, plan[0]))
+
+	for _, layout := range []int{-1, 3, 1 << 40} {
+		uassert.Equal(t, "the bell layout must be 0, 1 or 2", Check(0, layout, plan[0]))
+		uassert.Equal(t, "", Bells(0, layout))
+	}
+	// The bells are part of the check: the same ramps fail in another layout.
+	uassert.True(t, strings.HasPrefix(Check(0, 1, plan[0]), "missed bell "))
+	uassert.Equal(t, "", Bells(1000, 0))
 
 	// Nothing was kept, not even by the refused rooms.
 	uassert.Equal(t, itoa(len(refused)+1)+"|0|0", Stats())
 	uassert.Equal(t, 0, len(getRoom(0).Children))
 }
 
-func TestMalformedPlanks(cur realm, t *testing.T) {
+func TestMalformedRamps(cur realm, t *testing.T) {
 	reset()
 	testing.SetRealm(testing.NewUserRealm(alice))
 	good := plan[0]
-	for _, planks := range []string{
+	first := "49,41,73,37,1"
+	for _, ramps := range []string{
 		"", " ", ";", ";;", good + ";", ";" + good, " " + good, good + " ", good + "\n",
-		strings.Replace(good, ",", ", ", 1), strings.Replace(good, "33", "+33", 1),
-		strings.Replace(good, "33", "033", 1), strings.Replace(good, "33", "-3", 1),
-		strings.Replace(good, "33", "99999999999999999999", 1), strings.Replace(good, "33", "", 1),
-		strings.Repeat("33,62,54,67,1;", 9), strings.Repeat("33,62,54,67,1;", 2) + "33,62,54,67",
-		"33,62,54,67,2;" + strings.Repeat("33,62,54,67,1;", 2)[:28], // k = 2 with too few planks
-		strings.Replace(good, "33,62,54,67,1", "33,62,54,67,2", 1),
-		strings.Replace(good, "33,62,54,67,1", "33,62,33,62,1", 1), // no length
-		strings.Replace(good, "33,62,54,67,1", "0,10,100,68,1", 1), // too long
-		strings.Replace(good, "33,62,54,67,1", "33,62,54,67,01", 1),
+		strings.Replace(good, ",", ", ", 1), "+" + good, "0" + good, "-" + good, "9999999999999999999" + good,
+		strings.Replace(good, "49", "", 1), strings.Repeat(first+";", 6) + first, good + ";1,2,3,4",
+		strings.Replace(good, first, "33,62,54,67,2", 1),
+		strings.Replace(good, first, "33,62,33,62,1", 1), // no length
+		strings.Replace(good, first, "0,10,100,68,1", 1), // too long
+		strings.Replace(good, first, "33,62,54,67,01", 1),
 	} {
-		if Check(0, planks) == "ok" {
-			t.Errorf("accepted %q", planks)
+		if Check(0, 0, ramps) == "ok" {
+			t.Errorf("accepted %q", ramps)
 		}
-		uassert.AbortsContains(t, cur, "room refused: ", func() { Build(cross(cur), 0, planks) })
+		uassert.AbortsContains(t, cur, "room refused: ", func() { Build(cross(cur), 0, 0, ramps) })
 	}
 	uassert.Equal(t, "1|0|0", Stats())
 }
@@ -158,7 +166,7 @@ func TestOnlyUsersBuild(cur realm, t *testing.T) {
 	reset()
 	testing.SetRealm(testing.NewCodeRealm("gno.land/r/someone/else"))
 	uassert.AbortsWithMessage(t, cur, "only a user account can build a room", func() {
-		Build(cross(cur), 0, plan[0])
+		Build(cross(cur), 0, 0, plan[0])
 	})
 	uassert.Equal(t, "1|0|0", Stats())
 }
@@ -166,41 +174,41 @@ func TestOnlyUsersBuild(cur realm, t *testing.T) {
 func TestBranches(cur realm, t *testing.T) {
 	reset()
 	testing.SetRealm(testing.NewUserRealm(alice))
-	Build(cross(cur), 0, plan[0]) // 1
+	Build(cross(cur), 0, 0, plan[0]) // 1
 	testing.SetRealm(testing.NewUserRealm(bob))
 	// Bob repeats alice's room under the same parent: both are kept.
-	uassert.Equal(t, 2, Build(cross(cur), 0, plan[0]))
-	uassert.Equal(t, "0|-1|0|0||51200,0,0,0|0||1,2", Run(0, 1))
+	uassert.Equal(t, 2, Build(cross(cur), 0, 0, plan[0]))
+	uassert.Equal(t, "0|-1|0|0||51200,0,0,0|0|0||1,2", Run(0, 1))
 	uassert.Equal(t, 1, getRoom(2).Depth)
 }
 
 func TestTip(cur realm, t *testing.T) {
 	reset()
 	testing.SetRealm(testing.NewUserRealm(alice))
-	Build(cross(cur), 0, plan[0])
-	Build(cross(cur), 1, plan[1])
+	Build(cross(cur), 0, 0, plan[0])
+	Build(cross(cur), 1, 1, plan[1])
 	// A solo builder extending the tip advances it, and the score does not move.
 	uassert.Equal(t, "3|2|1", Stats())
 	uassert.Equal(t, 1, getRoom(2).Score)
 
 	testing.SetRealm(testing.NewUserRealm(bob))
 	// An equal score on another branch does not take over: room 3 has score 1, like the tip.
-	uassert.Equal(t, 3, Build(cross(cur), 0, plan[0]))
+	uassert.Equal(t, 3, Build(cross(cur), 0, 0, plan[0]))
 	uassert.Equal(t, 1, getRoom(3).Score)
 	uassert.Equal(t, "4|2|2", Stats())
 
 	// More hands do: room 4 has score 2, passed from alice to bob.
-	uassert.Equal(t, 4, Build(cross(cur), 1, plan[1]))
+	uassert.Equal(t, 4, Build(cross(cur), 1, 1, plan[1]))
 	uassert.Equal(t, 2, getRoom(4).Score)
 	uassert.Equal(t, "5|4|2", Stats())
 
 	// The old branch keeps working: alice extends room 2, which is not the tip, with her own score.
 	testing.SetRealm(testing.NewUserRealm(alice))
-	Build(cross(cur), 2, plan[2]) // 5
+	Build(cross(cur), 2, 2, plan[2]) // 5
 	uassert.Equal(t, 1, getRoom(5).Score)
 	uassert.Equal(t, 4, tip)
 	// And extending the new tip advances it.
-	Build(cross(cur), 4, plan[2]) // 6
+	Build(cross(cur), 4, 0, onFour) // 6
 	uassert.Equal(t, 6, tip)
 	uassert.Equal(t, 3, getRoom(6).Score)
 }
@@ -213,8 +221,8 @@ func TestRender(cur realm, t *testing.T) {
 	uassert.True(t, strings.Contains(empty, WebURL))
 
 	testing.SetRealm(testing.NewUserRealm(alice))
-	for i, planks := range plan {
-		Build(cross(cur), i, planks)
+	for i, ramps := range plan {
+		Build(cross(cur), i, i%3, ramps)
 	}
 
 	// The main run rolls through the last 4 of the 12 rooms, from the entry of room 9.
@@ -230,12 +238,13 @@ func TestRender(cur realm, t *testing.T) {
 	uassert.True(t, strings.HasPrefix(svg, "<svg "))
 	uassert.True(t, strings.Contains(svg, ">#9<") && strings.Contains(svg, ">#12<"))
 	uassert.False(t, strings.Contains(svg, ">#8<"))
-	uassert.True(t, strings.Contains(svg, "<animateMotion path='M920 8l "))
+	uassert.True(t, strings.Contains(svg, "<animateMotion path='M189 1l "))
 	uassert.True(t, strings.Contains(svg, "calcMode='linear'"))
 	uassert.True(t, strings.Contains(svg, "viewBox='0 0 1000 3000'"))
 	uassert.True(t, strings.Contains(svg, "stroke='"+hue(alice)+"'"))
 	uassert.True(t, strings.Contains(svg, "stroke-dasharray='6 12'")) // a spring
 	uassert.Equal(t, 4, strings.Count(svg, "<text "))
+	uassert.Equal(t, 12, strings.Count(svg, "<path d='M")-3) // three bells a room, beside the 3 lines between rooms
 
 	// A room: who built it, what it sits on, what sits on it, and the run ending there.
 	page := Render("room/5")
@@ -244,7 +253,7 @@ func TestRender(cur realm, t *testing.T) {
 	uassert.True(t, strings.Contains(page, "[room 6]("+realmPath()+":room/6)"))
 	uassert.True(t, strings.Contains(page, "`"+plan[4]+"`"))
 	uassert.True(t, strings.Contains(page, "("+webLink()+"&room=5)"))
-	uassert.True(t, strings.Contains(page, "the marble took 391 steps"))
+	uassert.True(t, strings.Contains(page, "the marble took 252 steps"))
 	uassert.True(t, strings.Contains(pictureOf(t, page), ">#5<"))
 	uassert.True(t, strings.Contains(Render("room/12"), "nothing yet"))
 	uassert.True(t, strings.Contains(pictureOf(t, Render("room/1")), "viewBox='0 0 1000 750'"))
@@ -279,7 +288,7 @@ func TestCoinsAreRefused(cur realm, t *testing.T) {
 	testing.SetRealm(testing.NewUserRealm(alice))
 	testing.SetOriginSend(chain.Coins{{"ugnot", 1}})
 	uassert.AbortsWithMessage(t, cur, "building a room takes no coins", func() {
-		Build(cross(cur), 0, plan[0])
+		Build(cross(cur), 0, 0, plan[0])
 	})
 	testing.SetOriginSend(nil)
 	uassert.Equal(t, "1|0|0", Stats())

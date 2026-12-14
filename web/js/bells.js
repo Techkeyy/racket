@@ -1,8 +1,8 @@
 // Bells: three fixed targets per room. The marble rings a bell by passing through it.
-// Whole numbers only, so the chain can compute exactly the same bells later.
+// Whole numbers only, so the chain hangs exactly the same bells.
 import { simulate, S, RULES } from "./marble.js";
 
-export const BELL_RULES = { maxPlanks: 6, reach: 6, layouts: 3 }; // reach: marble radius 3 + bell radius 3
+export const LAYOUTS = 3; // sets of bells to choose from under one parent
 const BANDS = [[17, 27], [34, 45], [52, 63]]; // one bell high, one in the middle, one low
 const GAP = 24; // neighbours are at least this far apart sideways, so one fall can't ring them all
 
@@ -24,26 +24,10 @@ export function bellsFor(parent, layout) {
   return out;
 }
 
-/** The step at which each bell is first rung, or -1. `path` is the tracked path of simulate(). */
-export function ringSteps(path, bells) {
-  const r2 = (BELL_RULES.reach * S) ** 2;
-  return bells.map(([bx, by]) => {
-    for (let i = 0; i < path.length; i += 2) {
-      const dx = path[i] - bx * S;
-      const dy = path[i + 1] - by * S;
-      if (dx * dx + dy * dy < r2) return i / 2;
-    }
-    return -1;
-  });
-}
-
-/** Runs a room under the bell rules. A ramp the marble never touches is allowed. */
-export function runBells(start, planks, bells) {
-  const sim = simulate(start, planks, { track: true });
-  const rings = ringSteps(sim.path, bells);
-  const rung = rings.filter((s) => s >= 0).length;
-  const out = sim.reason !== "stuck" && sim.reason !== "escaped";
-  return { ...sim, rings, rung, out, solved: out && rung === bells.length };
+/** Runs a room: did every bell ring, and did the marble leave through the bottom? */
+export function runRoom(start, ramps, bells) {
+  const sim = simulate(start, ramps, { track: true, bells });
+  return { ...sim, rung: sim.rings.filter((s) => s >= 0).length };
 }
 
 /** Searches for a solution with at most `max` ramps. Returns it, or null after `tries` attempts. */
@@ -61,8 +45,8 @@ export function search(start, bells, max, tries, rnd = Math.random) {
     }
   };
   const score = (c) => {
-    const r = runBells(start, c, bells);
-    return r.rung + (r.out ? 0.5 : 0);
+    const r = simulate(start, c, { bells });
+    return r.rings.filter((s) => s >= 0).length + (r.reason === "stuck" || r.reason === "escaped" ? 0 : 0.5);
   };
   const goal = bells.length + 0.5;
   for (let t = 0; t < tries; ) {

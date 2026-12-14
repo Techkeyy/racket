@@ -1,5 +1,5 @@
 // Every hit plays a note. Wood is marimba-like, springs are brighter.
-// Pitch comes from plank length (longer is lower), snapped to a pentatonic scale,
+// Pitch comes from ramp length (longer is lower), snapped to a pentatonic scale,
 // so any room sounds musical. Volume comes from impact. Tiny hits are silent.
 
 const PENTA = [0, 2, 4, 7, 9]; // C major pentatonic, in semitones
@@ -9,7 +9,7 @@ const BASE_MIDI = 60;
 const SILENT_BELOW = 130; // impact (1/1024 unit per step)
 const LOUD_AT = 1500;
 
-/** Index into the pentatonic ladder for a plank length in units (8..60). Longer is lower. */
+/** Index into the pentatonic ladder for a ramp length in units (8..60). Longer is lower. */
 export function noteIndexForLength(len) {
   const t = Math.min(1, Math.max(0, (60 - len) / 52));
   return Math.round(t * (NOTE_COUNT - 1));
@@ -31,7 +31,7 @@ export function volumeForImpact(impact) {
   return 0.08 + 0.92 * Math.pow(t, 0.7);
 }
 
-export function plankFreq(len, kind) {
+export function rampFreq(len, kind) {
   let i = noteIndexForLength(len);
   if (kind === 1) i = Math.min(NOTE_COUNT + 2, i + 5); // springs ring an octave higher
   return freqForMidi(midiForIndex(i));
@@ -80,7 +80,7 @@ export function createSound() {
     const vol = volumeForImpact(impact);
     if (vol === 0 || voices > 14) return;
     if (ctx.state === "suspended") ctx.resume();
-    const f = plankFreq(len, kind);
+    const f = rampFreq(len, kind);
     const t = ctx.currentTime + 0.005;
     const low = Math.min(1.6, Math.max(0.6, 440 / f)); // lower notes ring a little longer
     let last;

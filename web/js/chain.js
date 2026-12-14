@@ -1,5 +1,5 @@
 // Reads the Racket realm over ABCI queries and parses the Run() lines.
-// SPEC: id|parent|depth|score|builder|x,y,vx,vy|steps|planks|children
+// SPEC: id|parent|depth|score|builder|x,y,vx,vy|steps|ramps|children
 
 export class ChainError extends Error {
   constructor(message, kind, detail) {
@@ -83,8 +83,8 @@ export function parseRunLine(line) {
     builder: f[4],
     exit,
     steps: Number(f[6]),
-    planks: f[7] === "" ? [] : f[7].split(";").map((p) => p.split(",").map(Number)),
-    planksText: f[7],
+    ramps: f[7] === "" ? [] : f[7].split(";").map((p) => p.split(",").map(Number)),
+    rampsText: f[7],
     children: f[8] === "" ? [] : f[8].split(",").map(Number),
   };
 }
@@ -165,8 +165,8 @@ export function rpcBackend(net) {
     async stats() {
       return parseStats(parseQevalString(await call("Stats()")));
     },
-    async check(parent, planksText) {
-      return parseQevalString(await call(`Check(${parent}, "${planksText.replace(/[^0-9,;]/g, "")}")`));
+    async check(parent, rampsText) {
+      return parseQevalString(await call(`Check(${parent}, "${rampsText.replace(/[^0-9,;]/g, "")}")`));
     },
   };
 }

@@ -1,5 +1,5 @@
 // A nasty room must never end the run: from every extreme way a marble can enter,
-// some three-plank room gets it out again.
+// some three-ramp room gets it out again.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { simulate, S } from "../js/marble.js";
@@ -9,7 +9,7 @@ const rnd = (a, b) => {
   seed = (seed * 1103515245 + 12345) % 2147483648;
   return a + Math.floor((seed / 2147483648) * (b - a + 1));
 };
-function plank() {
+function ramp() {
   const x = rnd(0, 80), y = rnd(12, 66), l = rnd(12, 40);
   const y2 = y + (rnd(0, 1) ? 1 : -1) * rnd(2, 16);
   return [x, y, Math.min(100, x + l), Math.max(10, Math.min(68, y2)), rnd(0, 3) ? 0 : 1];
@@ -23,7 +23,7 @@ test("490 extreme entries, all the way to top speed into a wall, can be continue
         for (const y of [1, 2000]) {
           entries++;
           let tries = 0;
-          while (!simulate([x * S, y, vx, vy], [plank(), plank(), plank()]).ok) {
+          while (!simulate([x * S, y, vx, vy], [ramp(), ramp(), ramp()]).ok) {
             assert.ok(++tries < 40000, `no way out from x=${x} y=${y} vx=${vx} vy=${vy}`);
           }
         }

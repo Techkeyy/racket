@@ -7,6 +7,9 @@ S = 1024
 W, H, R = 100 * S, 75 * S, 3 * S
 G, VMAX, MAX_STEPS, SAMPLE = 14, 2000, 900, 5
 BOUNCE = {0: 14, 1: 18}  # wood, spring (tenths)
+REACH = 6 * S  # a bell rings when the marble's centre comes this close: radius 3 + 3
+BANDS, GAP = [(17, 27), (34, 45), (52, 63)], 24
+LAYOUTS = 3
 
 
 def div(a, b):
@@ -18,17 +21,39 @@ def clamp(v, lo, hi):
     return max(lo, min(hi, v))
 
 
-def simulate(start, planks):
-    """Return dict: ok, reason, exit, steps, samples, hits (step, plank, impact)."""
+def bells_for(parent, layout):
+    """The three bells of a room built under `parent`, top to bottom, in whole units."""
+    h = (parent * 7919 + layout * 104729 + 1) % 2147483647
+
+    def draw(lo, hi):
+        nonlocal h
+        h = h * 48271 % 2147483647
+        return lo + h // 1024 % (hi - lo + 1)
+
+    for _ in range(4):
+        draw(0, 1)
+    out, prev = [], None
+    for lo, hi in BANDS:
+        x = draw(9, 91)
+        if prev is not None and abs(x - prev) < GAP:
+            shift = GAP + draw(0, 12)
+            x = prev + shift if prev < 50 else prev - shift
+        out.append([x, draw(lo, hi)])
+        prev = x
+    return out
+
+
+def simulate(start, ramps, bells):
+    """Return dict: ok, reason, exit, steps, samples, hits (step, ramp, impact), rings (step or -1 per bell)."""
     x, y, vx, vy = start
-    segs = [(a * S, b * S, c * S, d * S, k) for a, b, c, d, k in planks]
-    touched = [False] * len(segs)
+    segs = [(a * S, b * S, c * S, d * S, k) for a, b, c, d, k in ramps]
+    rings = [-1] * len(bells)
     resting = [False] * len(segs)
     samples, hits = [(x, y)], []
 
     def result(reason, steps):
         return dict(ok=reason == "", reason=reason, exit=[x, y - H, vx, vy],
-                    steps=steps, samples=samples, hits=hits)
+                    steps=steps, samples=samples, hits=hits, rings=rings)
 
     for step in range(1, MAX_STEPS + 1):
         vy += G
@@ -67,16 +92,20 @@ def simulate(start, planks):
                     hits.append([step, i, -vn])
                 vx -= div(div(vn * nx, S) * BOUNCE[kind], 10)
                 vy -= div(div(vn * ny, S) * BOUNCE[kind], 10)
-            touched[i] = resting[i] = True
+            resting[i] = True
+        for i, (bx, by) in enumerate(bells):
+            dx, dy = x - bx * S, y - by * S
+            if rings[i] < 0 and dx * dx + dy * dy < REACH * REACH:
+                rings[i] = step
         if y < 0:
             return result("escaped", step)
         if step % SAMPLE == 0:
             samples.append((x, y))
         if y > H:
             samples.append((x, y))
-            for i, hit in enumerate(touched):
-                if not hit:
-                    return result("missed plank %d" % (i + 1), step)
+            for i, rung in enumerate(rings):
+                if rung < 0:
+                    return result("missed bell %d" % (i + 1), step)
             return result("", step)
     return result("stuck", MAX_STEPS)
 

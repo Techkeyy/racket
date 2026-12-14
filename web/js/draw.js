@@ -56,10 +56,10 @@ export function lighten(hex, f) {
 }
 
 /**
- * Draws one plank in unit space.
+ * Draws one ramp in unit space.
  * o: { wobble (radians), flash 0..1, selected, ghost, dashed, alpha }
  */
-export function drawPlank(ctx, p, color, o = {}) {
+export function drawRamp(ctx, p, color, o = {}) {
   const [x1, y1, x2, y2, kind] = p;
   const cx = (x1 + x2) / 2;
   const cy = (y1 + y2) / 2;
@@ -206,7 +206,7 @@ export function pathPoint(path, t) {
   return [(path[a] + (path[b] - path[a]) * f) / S, (path[a + 1] + (path[b + 1] - path[a + 1]) * f) / S];
 }
 
-export function plankLenUnits(p) {
+export function rampLenUnits(p) {
   return Math.hypot(p[2] - p[0], p[3] - p[1]);
 }
 

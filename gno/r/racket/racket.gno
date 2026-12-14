@@ -1,6 +1,6 @@
 // Package racket is one endless marble run. Strangers build it one room at a
-// time: Build drops the marble through the planks of a new room and refuses
-// the room unless it works. Nothing here can be changed after the fact, by
+// time: Build drops the marble through the ramps of a new room and refuses
+// the room unless the marble rings its three bells and leaves at the bottom. Nothing here can be changed after the fact, by
 // anyone, apart from a room's list of children.
 package racket
 
@@ -12,7 +12,7 @@ import (
 
 	"gno.land/p/nt/avl/v0"
 
-	"gno.land/p/g1xl2gp6v82f6a3hsgeghtlqnj0hl7jlmy6dugkp/racket/marble/v0"
+	"gno.land/p/g1xl2gp6v82f6a3hsgeghtlqnj0hl7jlmy6dugkp/racket/marble/v1"
 )
 
 // WebURL is the web builder, which previews rooms with the same physics.
@@ -20,7 +20,7 @@ const WebURL = "https://racket-run.vercel.app"
 
 const maxRun = 50 // the most rooms Run returns
 
-// Room is one stretch of the run: the planks a builder placed and what the marble did.
+// Room is one stretch of the run: the ramps a builder placed and what the marble did.
 type Room struct {
 	ID       int
 	Parent   int
@@ -29,7 +29,8 @@ type Room struct {
 	Builder  address
 	Exit     marble.State // where the marble leaves, and the entry of every child
 	Steps    int
-	Planks   string // in the wire format of marble.ParsePlanks
+	Layout   int    // which of the parent's sets of bells the room has, see marble.Bells
+	Ramps    string // in the wire format of marble.ParseRamps
 	Path     string // the marble's path through the room, see marble.Path
 	Children []int
 }
@@ -44,15 +45,16 @@ func init() {
 	rooms.Set("0", drop())
 }
 
-// drop is room 0: no planks and no builder, only a marble held still at the top.
+// drop is room 0: no bells, no ramps and no builder, only a marble held still at the top.
 func drop() *Room {
 	return &Room{Parent: -1, Exit: marble.State{X: 50 * marble.Unit}}
 }
 
-// Build adds a room under parent. The marble must roll through the planks
-// and leave at the bottom, touching every plank, or Build panics and stores
-// nothing. It returns the new room's id. Anyone can build under any room.
-func Build(cur realm, parent int, planks string) int {
+// Build adds a room under parent, with the bells of layout 0, 1 or 2. The
+// ramps must steer the marble through all three bells and out at the bottom,
+// or Build panics and stores nothing. It returns the new room's id. Anyone can
+// build under any room.
+func Build(cur realm, parent, layout int, ramps string) int {
 	if !cur.Previous().IsUserCall() {
 		panic("only a user account can build a room")
 	}
@@ -60,7 +62,7 @@ func Build(cur realm, parent int, planks string) int {
 		panic("building a room takes no coins")
 	}
 	builder := cur.Previous().Address()
-	room, why := newRoom(parent, planks, builder)
+	room, why := newRoom(parent, layout, ramps, builder)
 	if why != "" {
 		panic("room refused: " + why)
 	}
@@ -80,8 +82,8 @@ func Build(cur realm, parent int, planks string) int {
 }
 
 // Check says "ok" if Build would accept the room, and otherwise why not.
-func Check(parent int, planks string) string {
-	if _, why := newRoom(parent, planks, ""); why != "" {
+func Check(parent, layout int, ramps string) string {
+	if _, why := newRoom(parent, layout, ramps, ""); why != "" {
 		return why
 	}
 	return "ok"
@@ -90,7 +92,7 @@ func Check(parent int, planks string) string {
 // Run lists the rooms from room `from` upward, newest first, at most limit of
 // them (never more than 50). from -1 means the tip of the main run. A line is
 //
-//	id|parent|depth|score|builder|x,y,vx,vy|steps|planks|children
+//	id|parent|depth|score|builder|x,y,vx,vy|steps|layout|ramps|children
 //
 // where x,y,vx,vy is the exit state and children a comma list of ids.
 func Run(from, limit int) string {
@@ -113,17 +115,32 @@ func Stats() string {
 	return itoa(rooms.Size()) + "|" + itoa(tip) + "|" + itoa(builders.Size())
 }
 
-// newRoom checks planks under parent and returns the room without an id, or why it won't work.
-func newRoom(parent int, planks string, builder address) (*Room, string) {
+// Bells lists the bells of a room under parent, as "x,y;x,y;x,y" from top to bottom.
+func Bells(parent, layout int) string {
+	if getRoom(parent) == nil || layout < 0 || layout >= marble.Layouts {
+		return ""
+	}
+	var parts []string
+	for _, b := range marble.Bells(parent, layout) {
+		parts = append(parts, itoa(b.X)+","+itoa(b.Y))
+	}
+	return strings.Join(parts, ";")
+}
+
+// newRoom checks ramps under parent and returns the room without an id, or why it won't work.
+func newRoom(parent, layout int, ramps string, builder address) (*Room, string) {
 	p := getRoom(parent)
 	if p == nil {
 		return nil, "the parent room does not exist"
 	}
-	parsed, err := marble.ParsePlanks(planks)
+	if layout < 0 || layout >= marble.Layouts {
+		return nil, "the bell layout must be 0, 1 or 2"
+	}
+	parsed, err := marble.ParseRamps(ramps)
 	if err != nil {
 		return nil, err.Error()
 	}
-	res := marble.Simulate(p.Exit, parsed)
+	res := marble.Simulate(p.Exit, parsed, marble.Bells(parent, layout))
 	if !res.OK {
 		return nil, res.Reason
 	}
@@ -138,7 +155,8 @@ func newRoom(parent int, planks string, builder address) (*Room, string) {
 		Builder: builder,
 		Exit:    res.Exit,
 		Steps:   res.Steps,
-		Planks:  planks,
+		Layout:  layout,
+		Ramps:   ramps,
 		Path:    marble.Path(res.Samples),
 	}, ""
 }
@@ -152,7 +170,7 @@ func (r *Room) line() string {
 	return strings.Join([]string{
 		itoa(r.ID), itoa(r.Parent), itoa(r.Depth), itoa(r.Score), r.Builder.String(),
 		itoa(e.X) + "," + itoa(e.Y) + "," + itoa(e.VX) + "," + itoa(e.VY),
-		itoa(r.Steps), r.Planks, strings.Join(children, ","),
+		itoa(r.Steps), itoa(r.Layout), r.Ramps, strings.Join(children, ","),
 	}, "|")
 }
 

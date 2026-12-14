@@ -8,7 +8,7 @@ import (
 	"chain/runtime"
 	"chain/runtime/unsafe"
 
-	"gno.land/p/g1xl2gp6v82f6a3hsgeghtlqnj0hl7jlmy6dugkp/racket/marble/v0"
+	"gno.land/p/g1xl2gp6v82f6a3hsgeghtlqnj0hl7jlmy6dugkp/racket/marble/v1"
 )
 
 const (
@@ -34,9 +34,9 @@ func Render(path string) string {
 
 func home() string {
 	out := "# Racket\n\n" +
-		"One endless marble run, built one room at a time by strangers. The chain rolls the marble " +
-		"through every room before it keeps it, and refuses the rooms that don't work. " +
-		"Every plank plays a note, so the run makes a racket.\n\n" +
+		"One endless marble run, built one room at a time by strangers. Every room has three bells. " +
+		"Draw ramps that steer the marble into all three, and the chain rolls it through to check. " +
+		"If it works, your room joins the run for good.\n\n" +
 		"**[Build the next room, with sound](" + webLink() + ")**\n\n"
 	if tip == 0 {
 		out += "**The run is empty.** Be the first to build a room.\n\n"
@@ -50,14 +50,15 @@ func home() string {
 
 func howToBuild() string {
 	return "## Build the next room\n\n" +
-		"Place the planks in the [web builder](" + webLink() + "), which previews the marble with the same physics " +
-		"the chain runs, or call `Build(parent, planks)` on this realm yourself. " +
+		"Draw the ramps in the [web builder](" + webLink() + "), which previews the marble with the same physics " +
+		"the chain runs, or call `Build(parent, layout, ramps)` on this realm yourself. " +
 		"Anyone can build under any room, so every room is a place to branch.\n\n" +
-		"- 3 to 8 planks, each `x1,y1,x2,y2,k`: x 0 to 100, y 10 to 68, length 8 to 60, " +
+		"- The parent room and the layout (0, 1 or 2) decide where the three bells hang. `Bells(parent, layout)` lists them.\n" +
+		"- 1 to 6 ramps, each `x1,y1,x2,y2,k`: x 0 to 100, y 10 to 68, length 8 to 60, " +
 		"k 0 for wood or 1 for a spring.\n" +
 		"- Write them as `12,20,60,30,0;40,50,80,44,1;...`, with no spaces and no trailing `;`.\n" +
-		"- The marble must leave through the bottom within " + itoa(marble.MaxSteps) + " steps, " +
-		"never through the top, and touch every plank.\n" +
+		"- The marble must ring all three bells and leave through the bottom within " + itoa(marble.MaxSteps) + " steps, " +
+		"never through the top.\n" +
 		"- The run follows the branch that has passed the marble through the most hands: " +
 		"a room scores one more than its parent when someone else built it. One person with many wallets can raise a score; no money follows from it.\n"
 }
@@ -68,7 +69,7 @@ func roomPage(id int) string {
 		return "There is no room " + itoa(id) + " yet. [Back to the run](" + realmPath() + ")"
 	}
 	if id == 0 {
-		return "# Room 0, the drop\n\nEvery run starts here: no planks and no builder, " +
+		return "# Room 0, the drop\n\nEvery run starts here: no bells, no ramps and no builder, " +
 			"only a marble held still above the first room.\n\n" +
 			"Built on it: " + links(r.Children) + "\n\n[Back to the run](" + realmPath() + ")\n"
 	}
@@ -76,7 +77,7 @@ func roomPage(id int) string {
 		"Built by " + who(r.Builder) + " on top of " + link(r.Parent) + ". " +
 		"Depth " + itoa(r.Depth) + ", score " + itoa(r.Score) + "; " +
 		"the marble took " + itoa(r.Steps) + " steps to cross it.\n\n" +
-		"Planks: `" + r.Planks + "`\n\n" +
+		"Bells: layout " + itoa(r.Layout) + ". Solved with " + rampCount(r) + ": `" + r.Ramps + "`\n\n" +
 		"Built on it: " + links(r.Children) + "\n\n" +
 		"## The run ending here\n\n" + runView(id) +
 		"\n[Build on this room](" + webLink() + "&room=" + itoa(id) + ") or [see the main run](" + realmPath() + ")\n"
@@ -93,7 +94,7 @@ func runView(id int) string {
 	for i, r := range newest {
 		oldest[len(newest)-1-i] = r
 		list += "- " + link(r.ID) + " by " + who(r.Builder) + ", " +
-			itoa(strings.Count(r.Planks, ";")+1) + " planks, score " + itoa(r.Score) + "\n"
+			rampCount(r) + ", score " + itoa(r.Score) + "\n"
 	}
 	return picture(oldest) + "\n\n" + list
 }
@@ -114,9 +115,12 @@ func picture(run []*Room) string {
 			svg.WriteString("<path d='M0 " + itoa(top) + "H1000' stroke='#3b2f1e' stroke-opacity='.2' stroke-width='3' stroke-dasharray='10 12'/>")
 		}
 		svg.WriteString("<text x='16' y='" + itoa(top+44) + "' font-family='monospace' font-size='30' fill='#3b2f1e' fill-opacity='.45'>#" + itoa(r.ID) + "</text>")
-		planks, _ := marble.ParsePlanks(r.Planks) // stored rooms were checked when built
-		for _, p := range planks {
-			svg.WriteString(plankSVG(p, top, hue(r.Builder)))
+		for _, b := range marble.Bells(r.Parent, r.Layout) {
+			svg.WriteString(bellSVG(b, top))
+		}
+		ramps, _ := marble.ParseRamps(r.Ramps) // stored rooms were checked when built
+		for _, p := range ramps {
+			svg.WriteString(rampSVG(p, top, hue(r.Builder)))
 		}
 		path.WriteString(r.Path)
 		segments += r.Steps/5 + 1 // the path has a segment for every fifth step and the exit
@@ -129,14 +133,29 @@ func picture(run []*Room) string {
 		base64.StdEncoding.EncodeToString([]byte(svg.String())) + ")"
 }
 
-// plankSVG draws a plank in its builder's colour; a spring is thicker and striped like a coil.
-func plankSVG(p marble.Plank, top int, color string) string {
+// rampSVG draws a ramp in its builder's colour; a spring is thicker and striped like a coil.
+func rampSVG(p marble.Ramp, top int, color string) string {
 	line := "<line x1='" + itoa(p.X1*10) + "' y1='" + itoa(p.Y1*10+top) + "' x2='" + itoa(p.X2*10) + "' y2='" + itoa(p.Y2*10+top) + "' stroke-linecap='round'"
 	if !p.Spring {
 		return line + " stroke='" + color + "' stroke-width='12'/>"
 	}
 	return line + " stroke='" + color + "' stroke-width='20'/>" +
 		line + " stroke='#f6efe0' stroke-width='8' stroke-dasharray='6 12'/>"
+}
+
+// bellSVG draws a brass bell whose middle is where the marble rings it.
+func bellSVG(b marble.Point, top int) string {
+	return "<path d='M" + itoa(b.X*10) + " " + itoa(b.Y*10+top-36) + "q22 0 24 34 1 18 12 26h-72q11-8 12-26 2-34 24-34z' fill='#e0a526' stroke='#2b2118' stroke-width='5' stroke-linejoin='round'/>" +
+		"<circle cx='" + itoa(b.X*10) + "' cy='" + itoa(b.Y*10+top+31) + "' r='8' fill='#2b2118'/>"
+}
+
+// rampCount is how many ramps a room needed: fewer is more impressive.
+func rampCount(r *Room) string {
+	n := strings.Count(r.Ramps, ";") + 1
+	if n == 1 {
+		return "1 ramp"
+	}
+	return itoa(n) + " ramps"
 }
 
 // hue gives every builder a colour of their own, from their address.

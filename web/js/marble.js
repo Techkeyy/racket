@@ -11,8 +11,9 @@ const VMAX = 2000;
 export const MAX_STEPS = 900;
 const SAMPLE = 5;
 const BOUNCE = [14, 18]; // wood, spring (tenths)
+const REACH = 6 * S; // how close the marble comes to a bell to ring it: both are 3 in radius
 
-export const RULES = { minPlanks: 3, maxPlanks: 8, minLen: 8, maxLen: 60, yMin: 10, yMax: 68, xMax: 100 };
+export const RULES = { minRamps: 1, maxRamps: 6, minLen: 8, maxLen: 60, yMin: 10, yMax: 68, xMax: 100 };
 
 // Exact truncating division for integers (no float rounding).
 function div(a, b) {
@@ -23,18 +24,20 @@ function clamp(v, lo, hi) {
 }
 
 /**
- * simulate([x, y, vx, vy], planks, opts)
- * planks: [[x1, y1, x2, y2, kind], ...] in whole units.
+ * simulate([x, y, vx, vy], ramps, opts)
+ * ramps: [[x1, y1, x2, y2, kind], ...] in whole units.
+ * opts.bells: [[x, y], ...] in whole units, from bellsFor().
  * opts.track: also return `path`, a flat [x0,y0,x1,y1,...] of the marble after every step
  * (index 0 is the start), for smooth playback.
  * Returns { ok, reason, exit, steps, samples, hits, touched, path? }
- * hits: [step, plankIndex, impact] in order, used for sound.
- * touched: boolean per plank.
+ * hits: [step, rampIndex, impact] in order, used for sound.
+ * rings: the step each bell first rang, or -1. Every bell must ring for the room to work.
  */
-export function simulate(start, planks, opts = {}) {
+export function simulate(start, ramps, opts = {}) {
   let [x, y, vx, vy] = start;
-  const segs = planks.map(([a, b, c, d, k]) => [a * S, b * S, c * S, d * S, k]);
-  const touched = segs.map(() => false);
+  const segs = ramps.map(([a, b, c, d, k]) => [a * S, b * S, c * S, d * S, k]);
+  const bells = opts.bells || [];
+  const rings = bells.map(() => -1);
   const resting = segs.map(() => false);
   const samples = [[x, y]];
   const hits = [];
@@ -47,7 +50,7 @@ export function simulate(start, planks, opts = {}) {
     steps,
     samples,
     hits,
-    touched,
+    rings,
     ...(path ? { path } : {}),
   });
 
@@ -92,15 +95,20 @@ export function simulate(start, planks, opts = {}) {
         vx -= div(div(vn * nx, S) * BOUNCE[kind], 10);
         vy -= div(div(vn * ny, S) * BOUNCE[kind], 10);
       }
-      touched[i] = resting[i] = true;
+      resting[i] = true;
+    }
+    for (let i = 0; i < bells.length; i++) {
+      const dx = x - bells[i][0] * S;
+      const dy = y - bells[i][1] * S;
+      if (rings[i] < 0 && dx * dx + dy * dy < REACH * REACH) rings[i] = step;
     }
     if (path) path.push(x, y);
     if (y < 0) return result("escaped", step);
     if (step % SAMPLE === 0) samples.push([x, y]);
     if (y > H) {
       samples.push([x, y]);
-      for (let i = 0; i < touched.length; i++) {
-        if (!touched[i]) return result("missed plank " + (i + 1), step);
+      for (let i = 0; i < rings.length; i++) {
+        if (rings[i] < 0) return result("missed bell " + (i + 1), step);
       }
       return result("", step);
     }
@@ -114,31 +122,31 @@ export function checksum(samples) {
   return h;
 }
 
-// ---- plank helpers shared by the builder and chain code ----
+// ---- ramp helpers shared by the builder and chain code ----
 
-export function plankLen2(p) {
+export function rampLen2(p) {
   const dx = p[2] - p[0];
   const dy = p[3] - p[1];
   return dx * dx + dy * dy;
 }
 
-/** Returns "" when the plank obeys the room rules, otherwise a short reason. */
-export function plankProblem(p) {
-  for (let i = 0; i < 4; i++) if (!Number.isInteger(p[i])) return "Planks sit on whole units.";
-  if (p[4] !== 0 && p[4] !== 1) return "Unknown plank kind.";
-  if (p[0] < 0 || p[2] < 0 || p[0] > RULES.xMax || p[2] > RULES.xMax) return "A plank is outside the room.";
-  if (p[1] < RULES.yMin || p[3] < RULES.yMin || p[1] > RULES.yMax || p[3] > RULES.yMax) return "A plank is too high or too low.";
-  const l2 = plankLen2(p);
-  if (l2 < RULES.minLen * RULES.minLen) return "A plank is too short.";
-  if (l2 > RULES.maxLen * RULES.maxLen) return "A plank is too long.";
+/** Returns "" when the ramp obeys the room rules, otherwise a short reason. */
+export function rampProblem(p) {
+  for (let i = 0; i < 4; i++) if (!Number.isInteger(p[i])) return "Ramps sit on whole units.";
+  if (p[4] !== 0 && p[4] !== 1) return "Unknown ramp kind.";
+  if (p[0] < 0 || p[2] < 0 || p[0] > RULES.xMax || p[2] > RULES.xMax) return "A ramp is outside the room.";
+  if (p[1] < RULES.yMin || p[3] < RULES.yMin || p[1] > RULES.yMax || p[3] > RULES.yMax) return "A ramp is too high or too low.";
+  const l2 = rampLen2(p);
+  if (l2 < RULES.minLen * RULES.minLen) return "A ramp is too short.";
+  if (l2 > RULES.maxLen * RULES.maxLen) return "A ramp is too long.";
   return "";
 }
 
-export function encodePlanks(planks) {
-  return planks.map((p) => p.join(",")).join(";");
+export function encodeRamps(ramps) {
+  return ramps.map((p) => p.join(",")).join(";");
 }
 
-export function decodePlanks(s) {
+export function decodeRamps(s) {
   if (!s) return [];
   return s.split(";").map((part) => part.split(",").map(Number));
 }

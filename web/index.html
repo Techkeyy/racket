@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Racket: a marble run built by strangers</title>
-<meta name="description" content="A shared marble run on Gno.land. Watch a marble roll through rooms strangers built, then build the next room. Every plank plays a note.">
+<meta name="description" content="A shared marble run on Gno.land. Watch a marble roll through rooms strangers built, then build the next room. Every ramp plays a note.">
 <meta name="theme-color" content="#F6F0E4">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23F6F0E4'/%3E%3Cpath d='M4 12 L20 18' stroke='%23C73A22' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='11' cy='7' r='4.5' fill='%23231C14'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
@@ -41,7 +41,7 @@
     </div>
     <aside class="panel" aria-label="About this run">
       <h1>A marble run built by strangers</h1>
-      <p class="lede">Every plank plays a note. Add the next room and the chain checks that the marble makes it through.</p>
+      <p class="lede">Every ramp plays a note. Add the next room and the chain checks that the marble makes it through.</p>
       <div class="cta">
         <button class="btn btn-primary" id="buildBtn" type="button" disabled>Build the next room</button>
         <p class="fine" id="buildNote">It takes about two minutes. Signing needs the Adena wallet.</p>
@@ -61,7 +61,7 @@
       <details class="how">
         <summary>How it works</summary>
         <ol>
-          <li>Draw 3 to 8 planks. The marble's path updates as you go.</li>
+          <li>Draw 3 to 8 ramps. The marble's path updates as you go.</li>
           <li>The chain rolls the marble through your room itself and refuses rooms that don't work.</li>
           <li>Accepted rooms can never be changed or removed. Your address stays on yours.</li>
         </ol>
@@ -77,20 +77,20 @@
         <button class="btn btn-quiet" id="backBtn" type="button" aria-label="Back to the run">&larr; Back</button>
         <h2 id="buildTitle">Your room</h2>
       </div>
-      <canvas id="buildCanvas" tabindex="0" aria-label="Room editor. Drag on the canvas to draw a plank. Keyboard: bracket keys choose a plank, arrow keys move it, Delete removes it."></canvas>
+      <canvas id="buildCanvas" tabindex="0" aria-label="Room editor. Drag on the canvas to draw a ramp. Keyboard: bracket keys choose a ramp, arrow keys move it, Delete removes it."></canvas>
     </div>
     <aside class="panel build-panel" aria-label="Room tools">
       <p class="status" id="status" role="status" aria-live="polite" data-tone="idle"></p>
       <p class="note" id="note" role="status" aria-live="polite"></p>
-      <div class="count" id="count" aria-label="Planks used"></div>
+      <div class="count" id="count" aria-label="Ramps used"></div>
       <div class="row tools">
         <button class="btn btn-secondary" id="undoBtn" type="button" disabled>Undo</button>
         <button class="btn btn-secondary" id="hintBtn" type="button">Give me a hint</button>
       </div>
-      <div class="plank-tools" id="plankTools">
-        <p class="tools-label" id="toolsLabel">Tap a plank to change it</p>
+      <div class="ramp-tools" id="rampTools">
+        <p class="tools-label" id="toolsLabel">Tap a ramp to change it</p>
         <div class="row">
-          <div class="seg" role="group" aria-label="Plank type">
+          <div class="seg" role="group" aria-label="Ramp type">
             <button class="btn seg-btn" id="woodBtn" type="button" aria-pressed="true" disabled>Wood</button>
             <button class="btn seg-btn" id="springBtn" type="button" aria-pressed="false" disabled>Spring</button>
           </div>

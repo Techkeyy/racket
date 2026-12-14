@@ -4,7 +4,7 @@ import { createSound } from "./sound.js";
 import { createViewer } from "./viewer.js";
 import { createBuilder } from "./builder.js";
 import { builderColor, shortAddr, THEME, prefersReducedMotion } from "./draw.js";
-import { RULES, decodePlanks } from "./marble.js";
+import { RULES, decodeRamps } from "./marble.js";
 import { signBuild, adenaAvailable, gnowebFormUrl, realmUrl, humanizeReason, peekAccount } from "./wallet.js";
 
 const $ = (id) => document.getElementById(id);
@@ -41,7 +41,7 @@ function urlFor({ room } = {}) {
 }
 
 // ---- state ----
-const S = { rooms: [], origin: null, stats: null, focus: null, mode: "run", parent: null, userColor: THEME.accent, address: null, lastPlanks: "" };
+const S = { rooms: [], origin: null, stats: null, focus: null, mode: "run", parent: null, userColor: THEME.accent, address: null, lastRamps: "" };
 
 // ---- sound ----
 const sound = createSound();
@@ -90,8 +90,8 @@ function setFocus(room) {
   $("focusTitle").textContent = "Room " + room.id;
   $("focusBuilder").textContent = shortAddr(room.builder);
   $("focusBuilder").title = room.builder;
-  const springs = room.planks.filter((p) => p[4] === 1).length;
-  $("focusMeta").textContent = `${plural(room.planks.length, "plank")}${springs ? `, ${plural(springs, "spring")}` : ""}. Built under room ${room.parent}.`;
+  const springs = room.ramps.filter((p) => p[4] === 1).length;
+  $("focusMeta").textContent = `${plural(room.ramps.length, "ramp")}${springs ? `, ${plural(springs, "spring")}` : ""}. Built under room ${room.parent}.`;
   const next = S.rooms[S.rooms.indexOf(room) + 1];
   const others = room.children.filter((c) => !next || c !== next.id);
   const bl = $("branchLinks");
@@ -253,14 +253,14 @@ function loadDraft(parentId) {
     const raw = localStorage.getItem(draftKey(parentId));
     if (!raw) return [];
     const p = JSON.parse(raw);
-    return Array.isArray(p) ? p.slice(0, RULES.maxPlanks) : [];
+    return Array.isArray(p) ? p.slice(0, RULES.maxRamps) : [];
   } catch {
     return [];
   }
 }
-function saveDraft(parentId, planks) {
+function saveDraft(parentId, ramps) {
   try {
-    if (planks.length) localStorage.setItem(draftKey(parentId), JSON.stringify(planks));
+    if (ramps.length) localStorage.setItem(draftKey(parentId), JSON.stringify(ramps));
     else localStorage.removeItem(draftKey(parentId));
   } catch {
     /* storage can be blocked; the editor still works */
@@ -286,7 +286,7 @@ async function openBuilder(parentRoom) {
   if (parentRoom.id !== 0 && S.stats && !onMain) $("buildTitle").textContent += " (a branch)";
   const draft = loadDraft(parentRoom.id);
   setNote(draft.length ? "Restored the room you were working on." : "");
-  builder.open({ start: parentRoom.exit, planks: draft, color: S.userColor });
+  builder.open({ start: parentRoom.exit, ramps: draft, color: S.userColor });
   $("buildView").scrollIntoView?.({ block: "start" });
   $("buildCanvas").focus({ preventScroll: true });
 }
@@ -307,21 +307,21 @@ function onBuilderChange(st) {
   const s = $("status");
   s.textContent = st.status.text;
   s.dataset.tone = st.status.tone;
-  // planks counter: filled pips for planks, dashed pips for the ones still needed
+  // ramps counter: filled pips for ramps, dashed pips for the ones still needed
   const c = $("count");
   c.textContent = "";
   const pips = h("span", { class: "pips", "aria-hidden": "true" });
-  for (let i = 0; i < RULES.maxPlanks; i++) {
-    const n = st.planks.length;
-    pips.append(h("span", { class: "pip" + (i < n ? " on" : i < RULES.minPlanks ? " need" : "") }));
+  for (let i = 0; i < RULES.maxRamps; i++) {
+    const n = st.ramps.length;
+    pips.append(h("span", { class: "pip" + (i < n ? " on" : i < RULES.minRamps ? " need" : "") }));
   }
-  c.append(h("span", {}, `${st.planks.length} of 8 planks`), pips, h("span", {}, "(3 to 8)"));
+  c.append(h("span", {}, `${st.ramps.length} of 8 ramps`), pips, h("span", {}, "(3 to 8)"));
   $("undoBtn").disabled = !st.canUndo;
   const sel = st.selected;
-  const tools = $("plankTools");
+  const tools = $("rampTools");
   tools.dataset.active = String(sel >= 0);
-  $("toolsLabel").textContent = sel >= 0 ? `Plank ${sel + 1} selected` : "Tap a plank to change it";
-  const kind = sel >= 0 ? st.planks[sel][4] : -1;
+  $("toolsLabel").textContent = sel >= 0 ? `Ramp ${sel + 1} selected` : "Tap a ramp to change it";
+  const kind = sel >= 0 ? st.ramps[sel][4] : -1;
   for (const [id, k] of [["woodBtn", 0], ["springBtn", 1]]) {
     $(id).disabled = sel < 0;
     $(id).setAttribute("aria-pressed", String(kind === k));
@@ -329,8 +329,8 @@ function onBuilderChange(st) {
   $("deleteBtn").disabled = sel < 0;
   const submit = $("submitBtn");
   submit.setAttribute("aria-disabled", String(!st.status.ready));
-  S.lastPlanks = st.text;
-  if (S.parent) saveDraft(S.parent.id, st.planks);
+  S.lastRamps = st.text;
+  if (S.parent) saveDraft(S.parent.id, st.ramps);
 }
 
 $("undoBtn").addEventListener("click", () => {
@@ -381,13 +381,13 @@ function summary(st, parent) {
     "div",
     { class: "dlg-sum" },
     h("strong", {}, `A new room under room ${parent.id}`),
-    h("span", {}, `${plural(st.planks.length, "plank")}, checked by the same physics the chain uses.`)
+    h("span", {}, `${plural(st.ramps.length, "ramp")}, checked by the same physics the chain uses.`)
   );
 }
 
 async function openSign(st) {
   const parent = S.parent;
-  const planksText = st.text;
+  const rampsText = st.text;
   dlg.dataset.busy = "0";
   if (isDemo) {
     return dlgShow(
@@ -401,13 +401,13 @@ async function openSign(st) {
   dlg.dataset.busy = "1";
   dlgShow(h("h2", { id: "dlgTitle" }, "Checking with the chain"), spin(), h("p", {}, "The realm runs your room through its own physics before you sign."));
   try {
-    const verdict = await backend.check(parent.id, planksText);
+    const verdict = await backend.check(parent.id, rampsText);
     if (verdict.trim() !== "ok") {
       dlg.dataset.busy = "0";
       return dlgShow(
         h("h2", { id: "dlgTitle" }, "The chain would refuse this room"),
         h("p", { class: "dlg-bad" }, humanizeReason(verdict) || verdict),
-        h("p", {}, "Nothing was sent and nothing was charged. Change a plank and try again."),
+        h("p", {}, "Nothing was sent and nothing was charged. Change a ramp and try again."),
         h("div", { class: "row" }, cancelBtn("Back to the editor"))
       );
     }
@@ -427,7 +427,7 @@ async function openSign(st) {
 
 function confirmStep(st) {
   const parent = S.parent;
-  const planksText = st.text;
+  const rampsText = st.text;
   const hasAdena = adenaAvailable();
   const faucet = net.testnet && net.faucet ? h("p", { class: "dlg-link" }, "No test coins yet? ", h("a", { href: net.faucet, target: "_blank", rel: "noopener" }, "Get some from the faucet"), ".") : null;
   if (!hasAdena) {
@@ -441,7 +441,7 @@ function confirmStep(st) {
         "div",
         { class: "row" },
         h("a", { class: "btn btn-primary", style: "width:auto", href: CONFIG.adenaUrl, target: "_blank", rel: "noopener" }, "Get the Adena wallet"),
-        h("a", { class: "btn btn-quiet", href: gnowebFormUrl(net, parent.id, planksText), target: "_blank", rel: "noopener" }, "Sign on gno.land instead")
+        h("a", { class: "btn btn-quiet", href: gnowebFormUrl(net, parent.id, rampsText), target: "_blank", rel: "noopener" }, "Sign on gno.land instead")
       ),
       h("div", { class: "row" }, cancelBtn("Back to the editor"))
     );
@@ -457,7 +457,7 @@ function confirmStep(st) {
 
 async function doSign(st) {
   const parent = S.parent;
-  const planksText = st.text;
+  const rampsText = st.text;
   dlg.dataset.busy = "1";
   const state = (title, text) => dlgShow(h("h2", { id: "dlgTitle" }, title), spin(), h("p", {}, text));
   state("Connecting to Adena", "If Adena asks to connect to this site, approve it.");
@@ -465,7 +465,7 @@ async function doSign(st) {
     adena: window.adena,
     net,
     parent: parent.id,
-    planksText,
+    rampsText,
     onState: (s) => {
       if (s === "approving") state("Waiting for your approval", "Check the Adena window and approve the transaction. Your room is not added until you do.");
     },
@@ -474,7 +474,7 @@ async function doSign(st) {
   if (res.status === "cancelled") {
     return dlgShow(
       h("h2", { id: "dlgTitle" }, "Nothing changed"),
-      h("p", {}, "You cancelled in Adena, so no room was added and nothing was charged. Your planks are still here."),
+      h("p", {}, "You cancelled in Adena, so no room was added and nothing was charged. Your ramps are still here."),
       h("div", { class: "row" }, h("button", { class: "btn btn-primary", style: "width:auto", type: "button", onclick: () => confirmStep(builder.getState()) }, "Try again"), cancelBtn("Back to the editor"))
     );
   }
@@ -483,34 +483,34 @@ async function doSign(st) {
     return dlgShow(
       h("h2", { id: "dlgTitle" }, "The room was not added"),
       h("p", { class: "dlg-bad" }, res.reason || "Something went wrong."),
-      h("p", {}, "Your planks are still here."),
+      h("p", {}, "Your ramps are still here."),
       lowCoins && net.testnet && net.faucet ? h("p", { class: "dlg-link" }, h("a", { href: net.faucet, target: "_blank", rel: "noopener" }, "Get test coins from the faucet"), ".") : null,
       h("div", { class: "row" }, h("button", { class: "btn btn-primary", style: "width:auto", type: "button", onclick: () => confirmStep(builder.getState()) }, "Try again"), cancelBtn("Back to the editor"))
     );
   }
-  confirmOnChain(parent, planksText, res.address);
+  confirmOnChain(parent, rampsText, res.address);
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function findMyRoom(parentId, planksText, address) {
+async function findMyRoom(parentId, rampsText, address) {
   const [p] = await backend.run(parentId, 1);
   const kids = (p ? p.children : []).slice().sort((a, b) => b - a);
   for (const id of kids) {
     const [r] = await backend.run(id, 1);
-    if (r && r.builder === address && r.planksText === planksText) return r;
+    if (r && r.builder === address && r.rampsText === rampsText) return r;
   }
   return null;
 }
 
-async function confirmOnChain(parent, planksText, address) {
+async function confirmOnChain(parent, rampsText, address) {
   dlg.dataset.busy = "1";
   dlgShow(h("h2", { id: "dlgTitle" }, "Submitted. Checking the chain"), spin(), h("p", {}, "Adena sent it. This page only says it worked once the chain shows your room."));
   let room = null;
   let queryFailed = false;
   for (let i = 0; i < 8 && !room; i++) {
     try {
-      room = await findMyRoom(parent.id, planksText, address);
+      room = await findMyRoom(parent.id, rampsText, address);
     } catch {
       queryFailed = true;
     }
@@ -522,7 +522,7 @@ async function confirmOnChain(parent, planksText, address) {
       h("h2", { id: "dlgTitle" }, "Not confirmed yet"),
       h("p", {}, queryFailed ? "Adena sent your room, but this page can't reach the chain to confirm it." : "Adena sent your room, but it has not shown up on the chain yet. That can take a moment."),
       h("p", {}, "Check again before trying a second time, so you don't pay twice."),
-      h("div", { class: "row" }, h("button", { class: "btn btn-primary", style: "width:auto", type: "button", onclick: () => confirmOnChain(parent, planksText, address) }, "Check again"), cancelBtn("Close"))
+      h("div", { class: "row" }, h("button", { class: "btn btn-primary", style: "width:auto", type: "button", onclick: () => confirmOnChain(parent, rampsText, address) }, "Check again"), cancelBtn("Close"))
     );
   }
   afterBuilt(room, parent);

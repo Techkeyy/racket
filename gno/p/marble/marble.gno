@@ -1,5 +1,5 @@
 // Package marble is the physics of Racket: a marble falling through a room of
-// planks, in integers only so that every machine computes the same room.
+// ramps and bells, in integers only so that every machine computes the same room.
 //
 // reference/marble.py in the repository is the definition and
 // testdata/vectors.json holds the cases every implementation must reproduce.
@@ -20,36 +20,41 @@ const (
 	gravity     = 14
 	maxSpeed    = 2000
 	sampleEvery = 5
+	reach       = 6 * Unit // how close the marble comes to a bell to ring it: both are 3 in radius
 )
 
 // State is the marble: position and velocity.
 type State struct{ X, Y, VX, VY int }
 
-// Plank is a segment between two points in whole units. A spring bounces harder than wood.
-type Plank struct {
+// Ramp is a segment between two points in whole units. A spring bounces harder than wood.
+type Ramp struct {
 	X1, Y1, X2, Y2 int
 	Spring         bool
 }
 
-// Point is a position of the marble.
+// Point is a position: of the marble in 1/1024 of a unit, or of a bell in whole units.
 type Point struct{ X, Y int }
 
 // Result is what happened to a marble in one room.
 type Result struct {
 	OK      bool
-	Reason  string // "", "stuck", "escaped" or "missed plank N"
+	Reason  string // "", "stuck", "escaped" or "missed bell N"
 	Exit    State  // the entry state of the next room: y is relative to the room below
 	Steps   int
 	Samples []Point // the start, then every fifth step, then the exit when it fell out
-	Hits    int     // fresh strikes on planks; resting on one counts once
+	Hits    int     // fresh strikes on ramps; resting on one counts once
+	Rings   []int   // the step at which each bell first rang, or -1
 }
 
-// Simulate drops a marble with state start through planks.
-func Simulate(start State, planks []Plank) Result {
+// Simulate drops a marble with state start through ramps. It must ring every
+// bell, by passing through it, and then leave through the bottom.
+func Simulate(start State, ramps []Ramp, bells []Point) Result {
 	s := start
-	touched := make([]bool, len(planks))
-	resting := make([]bool, len(planks))
-	res := Result{Samples: []Point{{s.X, s.Y}}}
+	resting := make([]bool, len(ramps))
+	res := Result{Samples: []Point{{s.X, s.Y}}, Rings: make([]int, len(bells))}
+	for i := range bells {
+		res.Rings[i] = -1
+	}
 	stop := func(steps int, reason string) Result {
 		res.OK, res.Reason, res.Steps = reason == "", reason, steps
 		res.Exit = State{s.X, s.Y - RoomH, s.VX, s.VY}
@@ -58,12 +63,17 @@ func Simulate(start State, planks []Plank) Result {
 
 	for step := 1; step <= MaxSteps; step++ {
 		s.fall()
-		for i, p := range planks {
+		for i, p := range ramps {
 			impact, touching := s.collide(p)
 			if impact > 0 && !resting[i] {
 				res.Hits++
 			}
-			touched[i], resting[i] = touched[i] || touching, touching
+			resting[i] = touching
+		}
+		for i, b := range bells {
+			if res.Rings[i] < 0 && s.near(b) {
+				res.Rings[i] = step
+			}
 		}
 		if s.Y < 0 {
 			return stop(step, "escaped")
@@ -73,9 +83,9 @@ func Simulate(start State, planks []Plank) Result {
 		}
 		if s.Y > RoomH {
 			res.Samples = append(res.Samples, Point{s.X, s.Y})
-			for i, hit := range touched {
-				if !hit {
-					return stop(step, "missed plank "+strconv.Itoa(i+1))
+			for i, rang := range res.Rings {
+				if rang < 0 {
+					return stop(step, "missed bell "+strconv.Itoa(i+1))
 				}
 			}
 			return stop(step, "")
@@ -103,14 +113,14 @@ func (s *State) fall() {
 	}
 }
 
-// collide pushes the marble out of plank p and bounces it. It reports how
-// fast the marble arrived (0 if it was leaving) and whether it touched the plank.
-func (s *State) collide(p Plank) (impact int, touching bool) {
+// collide pushes the marble out of ramp p and bounces it. It reports how
+// fast the marble arrived (0 if it was leaving) and whether it touched the ramp.
+func (s *State) collide(p Ramp) (impact int, touching bool) {
 	ax, ay := p.X1*Unit, p.Y1*Unit
 	ex, ey := p.X2*Unit-ax, p.Y2*Unit-ay
 	length2 := ex*ex + ey*ey
 
-	// The closest point on the plank.
+	// The closest point on the ramp.
 	t := clamp((s.X-ax)*ex+(s.Y-ay)*ey, 0, length2)
 	px := ax + ex*(t/Unit)/(length2/Unit)
 	py := ay + ey*(t/Unit)/(length2/Unit)
@@ -136,6 +146,12 @@ func (s *State) collide(p Plank) (impact int, touching bool) {
 		return -vn, true
 	}
 	return 0, true
+}
+
+// near reports whether the marble is close enough to ring bell b.
+func (s *State) near(b Point) bool {
+	dx, dy := s.X-b.X*Unit, s.Y-b.Y*Unit
+	return dx*dx+dy*dy < reach*reach
 }
 
 // isqrt is five Newton steps from Radius: enough below Radius squared, and

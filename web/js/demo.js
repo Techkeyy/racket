@@ -2,7 +2,7 @@
 // Only used when the visitor opens ?demo=1. Builds here stay in this tab and are never sent anywhere.
 import { DEMO_LINES, DEMO_TIP } from "./demo-data.js";
 import { parseRunLine } from "./chain.js";
-import { simulate, decodePlanks, plankProblem, encodePlanks, RULES } from "./marble.js";
+import { simulate, decodeRamps, rampProblem, encodeRamps, RULES } from "./marble.js";
 
 export function demoBackend() {
   const rooms = DEMO_LINES.map(parseRunLine);
@@ -21,13 +21,13 @@ export function demoBackend() {
   }
   function problem(parent, text) {
     if (!byId(parent)) return "There is no such room to build under.";
-    const planks = decodePlanks(text);
-    if (planks.length < RULES.minPlanks || planks.length > RULES.maxPlanks) return "A room needs 3 to 8 planks.";
-    for (const p of planks) {
-      const bad = plankProblem(p);
+    const ramps = decodeRamps(text);
+    if (ramps.length < RULES.minRamps || ramps.length > RULES.maxRamps) return "A room needs 3 to 8 ramps.";
+    for (const p of ramps) {
+      const bad = rampProblem(p);
       if (bad) return bad;
     }
-    const r = simulate(byId(parent).exit, planks);
+    const r = simulate(byId(parent).exit, ramps);
     return r.ok ? "" : r.reason;
   }
   return {
@@ -46,11 +46,11 @@ export function demoBackend() {
       const bad = problem(parent, text);
       if (bad) throw new Error(bad);
       const p = byId(parent);
-      const planks = decodePlanks(text);
-      const sim = simulate(p.exit, planks);
+      const ramps = decodeRamps(text);
+      const sim = simulate(p.exit, ramps);
       const id = rooms.length;
       const score = p.score + (builder !== p.builder ? 1 : 0);
-      rooms.push({ id, parent, depth: p.depth + 1, score, builder, exit: sim.exit, steps: sim.steps, planks, planksText: encodePlanks(planks), children: [] });
+      rooms.push({ id, parent, depth: p.depth + 1, score, builder, exit: sim.exit, steps: sim.steps, ramps, rampsText: encodeRamps(ramps), children: [] });
       p.children.push(id);
       if (parent === tip || score > byId(tip).score) tip = id;
       return id;
