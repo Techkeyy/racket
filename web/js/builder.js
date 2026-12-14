@@ -1,6 +1,7 @@
 // The room editor: draw planks, see the marble's predicted path after every change.
 import { simulate, S, RULES, plankLen2, plankProblem, encodePlanks } from "./marble.js";
-import { THEME, drawPlank, drawMarble, pathPoint, plankLenUnits, prefersReducedMotion, lighten } from "./draw.js";
+import { runBells, BELL_RULES } from "./bells.js";
+import { THEME, drawPlank, drawBell, drawMarble, pathPoint, plankLenUnits, prefersReducedMotion, lighten } from "./draw.js";
 
 const STEPS_PER_SEC = 90;
 const STUCK_VIEW_STEPS = 330;
@@ -25,6 +26,17 @@ export function statusFor(planks, sim) {
   return { tone: "ok", ready: true, text: "It works. Add it to the run." };
 }
 
+/** The same for a room with bells: ring them all, then leave through the bottom. */
+export function bellStatusFor(planks, sim) {
+  const total = sim.rings.length;
+  if (!planks.length) return { tone: "idle", ready: false, text: "Ring all three bells. Drag anywhere to draw a ramp that steers the marble." };
+  if (sim.solved) return { tone: "ok", ready: true, text: `All ${total} bells! That's a working room.` };
+  const rung = `${sim.rung} of ${total} bells rung.`;
+  if (sim.reason === "stuck") return { tone: "warn", ready: false, text: `${rung} The marble gets stuck, so tilt a ramp more.` };
+  if (sim.reason === "escaped") return { tone: "warn", ready: false, text: `${rung} The marble flies out of the top.` };
+  return { tone: "idle", ready: false, text: `${rung} Steer the marble into the ${sim.rung ? "rest" : "first one"}.` };
+}
+
 export function createBuilder(canvas, { sound, onChange, onNote }) {
   const ctx = canvas.getContext("2d");
   let cssW = 1;
@@ -40,6 +52,13 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
   let animT = 0;
   let animEnd = 0;
   let nextHit = 0;
+  let bells = [];
+  let ringOrder = []; // [step, bell] in the order they ring
+  let nextRing = 0;
+  const ringAt = new Map(); // bell -> when it last rang, for the swing
+  const maxPlanks = () => (bells.length ? BELL_RULES.maxPlanks : RULES.maxPlanks);
+  const tooMany = () => (bells.length ? `${maxPlanks()} ramps is the most. Tap one and delete it to make room.` : "Eight planks is the most. Select one and delete it to make room.");
+  const status = () => (bells.length ? bellStatusFor(planks, sim) : statusFor(planks, sim));
   let hold = 0;
   let last = 0;
   let raf = 0;
@@ -66,7 +85,10 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
   // ---- state ----
 
   function recompute() {
-    sim = simulate(start, planks, { track: true });
+    sim = bells.length ? runBells(start, planks, bells) : simulate(start, planks, { track: true });
+    ringOrder = (sim.rings || []).map((s, i) => [s, i]).filter(([s]) => s >= 0).sort((a, b) => a[0] - b[0]);
+    nextRing = 0;
+    ringAt.clear();
     const stuck = sim.reason === "stuck";
     animEnd = stuck ? Math.min(STUCK_VIEW_STEPS, sim.steps) : sim.steps;
     animT = 0;
@@ -84,7 +106,7 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
       planks: planks.map((p) => p.slice()),
       selected: sel,
       sim,
-      status: statusFor(planks, sim),
+      status: status(),
       canUndo: undoStack.length > 0,
       text: encodePlanks(planks),
     };
@@ -191,9 +213,9 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
     if (drag.mode === "new") {
       if (!drag.started) {
         if (Math.hypot(e.clientX - drag.px, e.clientY - drag.py) < 7) return;
-        if (planks.length >= RULES.maxPlanks) {
+        if (planks.length >= maxPlanks()) {
           drag = null;
-          onNote && onNote("Eight planks is the most. Select one and delete it to make room.");
+          onNote && onNote(tooMany());
           return;
         }
         drag.started = true;
@@ -262,7 +284,7 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
         planks.splice(d.idx, 1);
         sel = -1;
         recompute();
-        onNote && onNote("That one is too short. Planks are at least 8 units long, so drag a bit farther.");
+        onNote && onNote("That one is too short. Drag a bit farther.");
         return;
       }
       pushUndo(d.before);
@@ -421,7 +443,7 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    const st = statusFor(planks, sim);
+    const st = status();
     // predicted path as a dotted trail
     const lastIdx = animEnd;
     ctx.fillStyle = "rgba(35,28,20,.55)";
@@ -432,6 +454,10 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
       ctx.arc(x, y, 0.48, 0, 7);
       ctx.fill();
     }
+    bells.forEach((b, i) => {
+      const age = ringAt.has(i) ? (now - ringAt.get(i)) / 1000 : 9;
+      drawBell(ctx, b, { lit: sim.rings[i] >= 0, swing: reduced ? 0 : Math.exp(-age * 3) * Math.sin(age * 22) * 0.5, flash: Math.exp(-age * 4) });
+    });
     // planks
     planks.forEach((p, i) => {
       const missed = st.missed === i;
@@ -550,7 +576,7 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
     ctx.font = '700 17px ui-sans-serif, "Segoe UI", system-ui, sans-serif';
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("Drag to draw a plank", 50 * s, 58 * s);
+    ctx.fillText(bells.length ? "Drag to draw a ramp" : "Drag to draw a plank", 50 * s, 58 * s);
     ctx.restore();
   }
 
@@ -568,11 +594,16 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
           const p = planks[pi];
           if (p && sound) sound.play(plankLenUnits(p), p[4], impact);
         }
+        while (ringOrder[nextRing] && ringOrder[nextRing][0] <= animT) {
+          ringAt.set(ringOrder[nextRing][1], now);
+          sound && sound.bell(nextRing++);
+        }
       } else {
         hold += dt;
         if (hold > 0.9) {
           animT = 0;
           nextHit = 0;
+          nextRing = 0;
           hold = 0;
         }
       }
@@ -586,11 +617,12 @@ export function createBuilder(canvas, { sound, onChange, onNote }) {
   return {
     open(opts) {
       start = opts.start;
+      bells = opts.bells || [];
       planks = (opts.planks || []).map((p) => p.slice());
       color = opts.color || THEME.accent;
       sel = -1;
       undoStack = [];
-      touchedOnce = planks.length > 0;
+      touchedOnce = planks.length > 0 || opts.ghost === false;
       justAdded = -1;
       open = true;
       resize();

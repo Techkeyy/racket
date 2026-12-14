@@ -1,7 +1,8 @@
 // The run: one tall continuous canvas, the marble rolling through rooms built by strangers.
 // Rooms are simulated client-side with marble.js from the parent's exit state.
 import { simulate, S } from "./marble.js";
-import { THEME, builderColor, shortAddr, drawPlank, drawMarble, pathPoint, plankLenUnits, prefersReducedMotion } from "./draw.js";
+import { ringSteps } from "./bells.js";
+import { THEME, drawBell, builderColor, shortAddr, drawPlank, drawMarble, pathPoint, plankLenUnits, prefersReducedMotion } from "./draw.js";
 
 const ROOM_H = 75;
 const STEPS_PER_SEC = 70;
@@ -69,9 +70,16 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
         const p = room.planks[plank];
         hitEvents.push({ t: acc + step, room: i, plank, impact, len: plankLenUnits(p), kind: p[4], at: pathPoint(sim.path, step) });
       });
+      const rings = room.bells ? ringSteps(sim.path, room.bells) : [];
+      rings
+        .map((step, bell) => ({ t: acc + step, room: i, bell }))
+        .filter((e) => e.t >= acc)
+        .sort((a, b) => a.t - b.t)
+        .forEach((e, order) => hitEvents.push({ ...e, order }));
       acc += sim.steps;
       state = sim.exit;
     });
+    hitEvents.sort((a, b) => a.t - b.t);
     // the empty slot where the next room goes: the marble falls straight through it
     const slot = simulate(state, [], { track: true });
     segs.push({ room: rooms.length, sim: slot });
@@ -131,6 +139,11 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
     T += dt * STEPS_PER_SEC;
     while (nextHit < hitEvents.length && hitEvents[nextHit].t <= T) {
       const h = hitEvents[nextHit++];
+      if (h.bell != null) {
+        reactions.set(h.room + ":bell" + h.bell, { t: now });
+        sound && sound.bell(h.order);
+        continue;
+      }
       reactions.set(h.room + ":" + h.plank, { t: now, impact: h.impact });
       ripples.push({ t: now, x: h.at[0], y: h.room * ROOM_H + h.at[1], kind: h.kind });
       sound && sound.play(h.len, h.kind, h.impact);
@@ -225,6 +238,11 @@ export function createViewer(canvas, { sound, onFocus, onFollowChange, onSelect 
       const color = builderColor(room.builder);
       ctx.save();
       ctx.translate(0, i * ROOM_H);
+      (room.bells || []).forEach((b, k) => {
+        const r = reactions.get(i + ":bell" + k);
+        const age = r ? (now - r.t) / 1000 : 9;
+        drawBell(ctx, b, { lit: age < 4, swing: Math.exp(-age * 3) * Math.sin(age * 22) * 0.5, flash: Math.exp(-age * 4) });
+      });
       room.planks.forEach((p, k) => {
         const r = reactions.get(i + ":" + k);
         let wobble = 0;

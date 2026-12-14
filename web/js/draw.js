@@ -139,6 +139,41 @@ export function drawPlank(ctx, p, color, o = {}) {
   ctx.restore();
 }
 
+/** A bell hanging at [x, y]. o: { lit, swing (radians), flash 0..1 } */
+export function drawBell(ctx, [x, y], o = {}) {
+  ctx.save();
+  if (o.flash > 0.02) {
+    ctx.strokeStyle = `rgba(201,138,0,${0.7 * o.flash})`;
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.arc(x, y, 3.4 + (1 - o.flash) * 7, 0, 7);
+    ctx.stroke();
+  }
+  ctx.translate(x, y - 3.4);
+  ctx.rotate(o.swing || 0);
+  ctx.lineWidth = 0.6;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#5B4300";
+  ctx.fillStyle = "#5B4300";
+  ctx.beginPath(); // clapper
+  ctx.arc(0, 6, 0.95, 0, 7);
+  ctx.fill();
+  ctx.fillStyle = o.lit ? "#F5B301" : "#FFFAF0";
+  ctx.beginPath();
+  ctx.moveTo(-3.3, 5.6);
+  ctx.quadraticCurveTo(-2.1, 4.4, -2.1, 2.6);
+  ctx.quadraticCurveTo(-2.1, 0, 0, 0);
+  ctx.quadraticCurveTo(2.1, 0, 2.1, 2.6);
+  ctx.quadraticCurveTo(2.1, 4.4, 3.3, 5.6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath(); // loop it hangs from
+  ctx.arc(0, -0.6, 0.6, 0, 7);
+  ctx.stroke();
+  ctx.restore();
+}
+
 export function drawMarble(ctx, x, y, r = 3, alpha = 1) {
   ctx.save();
   ctx.globalAlpha = alpha;

@@ -98,6 +98,17 @@ export function createSound() {
     last.onended = () => voices--;
   }
 
+  /** A bell. The first, second and third rung climb a chord, so a solved room sounds solved. */
+  function bell(order) {
+    if (!on || !ctx) return;
+    if (ctx.state === "suspended") ctx.resume();
+    const f = [1046.5, 1318.5, 1568][order % 3];
+    const t = ctx.currentTime + 0.005;
+    partial("sine", f, 0.42, 1.5, t);
+    partial("sine", f * 2.76, 0.16, 0.7, t);
+    partial("sine", f * 5.4, 0.07, 0.3, t);
+  }
+
   return {
     get on() {
       return on;
@@ -120,5 +131,6 @@ export function createSound() {
       listeners.add(fn);
     },
     play,
+    bell,
   };
 }
