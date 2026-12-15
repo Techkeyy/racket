@@ -72,7 +72,8 @@ export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
   // ---- state ----
 
   function recompute() {
-    sim = runRoom(start, ramps, bells);
+    // a ramp that has only just been started can have no length yet, and the physics cannot divide by that
+    sim = runRoom(start, ramps.filter((p) => rampLen2(p) > 0), bells);
     ringOrder = sim.rings
       .map((s, i) => [s, i]).filter(([s]) => s >= 0).sort((a, b) => a[0] - b[0]);
     nextRing = 0;
@@ -136,6 +137,18 @@ export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
     return null;
   }
 
+  /** Where a new ramp ends. A clear drag always gets at least the shortest ramp; a nudge stays short and is dropped. */
+  function newEnd(d, u, v) {
+    const [fx, fy] = d.fix;
+    const dx = clampI(u, 0, RULES.xMax) - fx;
+    const dy = clampI(v, RULES.yMin, RULES.yMax) - fy;
+    if (Math.hypot(u - d.x0, v - d.y0) >= RULES.minLen / 2 && Math.hypot(dx, dy) >= 1) {
+      const end = endFor(d.fix, u, v, RULES.minLen);
+      if (end && (end[0] - fx) * dx + (end[1] - fy) * dy > 0) return end; // never flip it away from the hand
+    }
+    return endFor(d.fix, u, v, 0);
+  }
+
   function toUnits(e) {
     const r = canvas.getBoundingClientRect();
     const s = r.width / 100;
@@ -183,6 +196,7 @@ export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
     canvas.focus({ preventScroll: true });
     canvas.setPointerCapture(e.pointerId);
     touchedOnce = true;
+    onNote && onNote(""); // whatever the last message said, this is a new try
     const { u, v, s } = toUnits(e);
     const hit = hitTest(u, v, s);
     const before = JSON.stringify(ramps);
@@ -212,7 +226,7 @@ export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
         drag.idx = ramps.length - 1;
         sel = drag.idx;
       }
-      const end = endFor(drag.fix, u, v, 0);
+      const end = newEnd(drag, u, v);
       if (end) ramps[drag.idx] = [drag.fix[0], drag.fix[1], end[0], end[1], 0];
       drag.changed = true;
       livePreview();
@@ -507,6 +521,7 @@ export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
   function frame(now) {
     raf = 0;
     if (!open) return;
+    raf = requestAnimationFrame(frame); // booked first, so one bad frame can never freeze the room
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (!reduced) {
@@ -539,7 +554,6 @@ export function createBuilder(canvas, { sound, onChange, onNote, onRing }) {
       animT = animEnd;
     }
     render(now);
-    raf = requestAnimationFrame(frame);
   }
 
   return {

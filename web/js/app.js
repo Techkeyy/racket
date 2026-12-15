@@ -9,7 +9,7 @@ import { createPage } from "./page.js";
 import { createRoom } from "./room.js";
 import { createGuide } from "./guide.js";
 import { builderColor, shortAddr, skinFor } from "./draw.js";
-import { RULES } from "./marble.js";
+import { RULES, rampProblem } from "./marble.js";
 import { bellsFor, LAYOUTS } from "./bells.js";
 import { roomThumb, stamp } from "./svg.js";
 import { signBuild, adenaAvailable, gnowebFormUrl, realmUrl, humanizeReason, peekAccount } from "./wallet.js";
@@ -332,15 +332,18 @@ function offerGuide() {
 }
 $("guideBtn").addEventListener("click", () => S.ready && guide.start(S.parent.id));
 
+let noteTimer = 0;
 function setNote(t) {
+  clearTimeout(noteTimer);
   $("note").textContent = t || "";
+  if (t) noteTimer = setTimeout(() => ($("note").textContent = ""), 4500);
 }
 
 const draftKey = (parentId, layout) => `racket:v1:${isDemo ? "demo" : netKey}:${parentId}:${layout}`;
 function loadDraft(parentId, layout) {
   try {
     const p = JSON.parse(localStorage.getItem(draftKey(parentId, layout)) || "[]");
-    return Array.isArray(p) ? p.slice(0, RULES.maxRamps) : [];
+    return Array.isArray(p) ? p.filter((r) => Array.isArray(r) && !rampProblem(r)).slice(0, RULES.maxRamps) : [];
   } catch {
     return [];
   }
