@@ -62,7 +62,7 @@ sound.onChange((on) => {
   $("soundWaves").style.display = on ? "" : "none";
   $("soundOff").style.display = on ? "none" : "";
   $("soundBtn2").setAttribute("aria-pressed", String(on));
-  $("soundBtn2").textContent = on ? "Sound on" : "Sound off";
+  $("soundBtn2").querySelector("span").textContent = on ? "Sound on" : "Sound off";
 });
 const toggleSound = () => {
   if (!sound.supported()) return;
@@ -70,6 +70,32 @@ const toggleSound = () => {
   muted = !sound.on;
   if (sound.on) sound.bell(0); // a note right away, so it is obvious it worked
 };
+// the tune plays inside the room, and has its own switch
+const MUSIC_KEY = "racket:v1:music";
+let musicOn = true;
+try {
+  musicOn = localStorage.getItem(MUSIC_KEY) !== "off";
+} catch {
+  /* storage can be blocked; the music just starts on */
+}
+function syncMusic() {
+  $("musicBtn").setAttribute("aria-pressed", String(musicOn && sound.on));
+  $("musicBtn").querySelector("span").textContent = musicOn && sound.on ? "Music on" : "Music off";
+  sound.music(musicOn && gameRoom.inside);
+}
+sound.onChange(syncMusic);
+$("musicBtn").addEventListener("click", () => {
+  const next = !(musicOn && sound.on);
+  musicOn = next;
+  try {
+    localStorage.setItem(MUSIC_KEY, next ? "on" : "off");
+  } catch {
+    /* it still switches, it just isn't remembered */
+  }
+  if (next && !sound.on) toggleSound(); // asking for music asks for sound
+  syncMusic();
+});
+document.addEventListener("visibilitychange", () => sound.refresh());
 soundBtn.addEventListener("click", toggleSound);
 $("soundBtn2").addEventListener("click", toggleSound);
 
@@ -113,6 +139,7 @@ $("demoLink").hidden = isDemo;
 
 /** Only the marble on screen moves and makes noise. */
 function syncActive() {
+  syncMusic();
   builder.setActive(gameRoom.inside && !!S.parent);
   if (!gameRoom.inside && S.active === "tower" && S.rooms.length && !S.paused && !viewer.reducedMotion) viewer.play();
   else if (gameRoom.inside || S.active !== "tower") viewer.pause();
@@ -705,6 +732,6 @@ async function watchNew(room, onMain, demo) {
 }
 
 // ---- go ----
-if (!sound.supported()) soundBtn.disabled = $("soundBtn2").disabled = true;
+if (!sound.supported()) soundBtn.disabled = $("soundBtn2").disabled = $("musicBtn").disabled = true;
 await load();
 if (location.hash === "#room") gameRoom.enter(null, { push: !(history.state && history.state.room) });

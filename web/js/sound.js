@@ -37,12 +37,56 @@ export function rampFreq(len, kind) {
   return freqForMidi(midiForIndex(i));
 }
 
+// The tune behind the game. The file carries half a second of spare music at each end and turns over at a quiet spot,
+// so the loop points never land on the silence an mp3 encoder adds.
+const MUSIC = { url: new URL("../music.mp3", import.meta.url), from: 0.704, length: 47.994694, level: 0.3, dip: 0.17 };
+
 export function createSound() {
   let ctx = null;
   let master = null;
   let on = false;
   let voices = 0;
   const listeners = new Set();
+  let wantMusic = false; // the visitor is somewhere that has music, and has not switched it off
+  let tune = null; // { source, gain } while it plays
+  let tuneFile = null; // the decoded file, or the promise of it
+
+  async function syncMusic() {
+    const should = () => on && ctx && wantMusic && !document.hidden;
+    if (!should()) {
+      if (!tune) return;
+      const { source, gain } = tune;
+      tune = null;
+      gain.gain.cancelScheduledValues(ctx.currentTime);
+      gain.gain.setTargetAtTime(0, ctx.currentTime, 0.08);
+      source.stop(ctx.currentTime + 0.5);
+      return;
+    }
+    if (tune) return;
+    tuneFile ||= fetch(MUSIC.url)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("no music"))))
+      .then((b) => ctx.decodeAudioData(b));
+    let buffer;
+    try {
+      buffer = await tuneFile;
+    } catch {
+      tuneFile = null; // the game plays on without it, and the next try asks again
+      return;
+    }
+    if (tune || !should()) return; // things changed while it loaded
+    const source = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    source.buffer = buffer;
+    source.loop = true;
+    source.loopStart = MUSIC.from;
+    source.loopEnd = MUSIC.from + MUSIC.length;
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.setTargetAtTime(MUSIC.level, ctx.currentTime, 0.4);
+    source.connect(gain);
+    gain.connect(ctx.destination);
+    source.start(0, MUSIC.from);
+    tune = { source, gain };
+  }
 
   function ensure() {
     if (ctx) return ctx;
@@ -107,6 +151,13 @@ export function createSound() {
     partial("sine", f, 0.42, 1.5, t);
     partial("sine", f * 2.76, 0.16, 0.7, t);
     partial("sine", f * 5.4, 0.07, 0.3, t);
+    if (tune) {
+      // the music steps back so the bell is heard
+      const g = tune.gain.gain;
+      g.cancelScheduledValues(t);
+      g.setTargetAtTime(MUSIC.dip, t, 0.03);
+      g.setTargetAtTime(MUSIC.level, t + 0.45, 0.35);
+    }
   }
 
   return {
@@ -122,8 +173,16 @@ export function createSound() {
       on = next;
       if (on && ctx.state === "suspended") ctx.resume();
       listeners.forEach((fn) => fn(on));
+      syncMusic();
       return on;
     },
+    /** Asks for the tune or lets it go. It is only ever heard while sound is on and the page is in view. */
+    music(want) {
+      wantMusic = want;
+      syncMusic();
+    },
+    musicPlaying: () => !!tune,
+    refresh: syncMusic,
     toggle() {
       return this.set(!on);
     },

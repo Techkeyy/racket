@@ -173,4 +173,4 @@ python3 scripts/deploy.py g1your...address
 
 ## License
 
-[MIT](LICENSE). Fonts are under the [SIL Open Font License](web/fonts/LICENSES).
+[MIT](LICENSE). Fonts are under the [SIL Open Font License](web/fonts/LICENSES). The background music was generated with [ElevenLabs](https://elevenlabs.io).
