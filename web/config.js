@@ -1,6 +1,6 @@
-// Where the web app finds the realm. Open the page with ?net=mainnet or ?net=local to switch.
+// Where the web app finds the realm. Open the page with ?net=onyx (testnet) or ?net=local to switch.
 export const CONFIG = {
-  defaultNetwork: "onyx",
+  defaultNetwork: "mainnet",
   networks: {
     onyx: {
       label: "Onyx testnet",

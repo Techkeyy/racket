@@ -2,7 +2,7 @@
 
 **An endless marble run that strangers build together, one room at a time. The blockchain is the referee.**
 
-**[Play it](https://racket-run.vercel.app)** · **[Watch the two-minute film](https://youtu.be/qGuO3aNuTI4)** · **[Play with demo rooms](https://racket-run.vercel.app/?demo=1)** · **[The contract, live on the Onyx testnet](https://onyx.testnets.gno.land/r/g1xl2gp6v82f6a3hsgeghtlqnj0hl7jlmy6dugkp/racket/v1)** · [Rules and physics](SPEC.md)
+**[Play it](https://racket-run.vercel.app)** · **[Watch the two-minute film](https://youtu.be/qGuO3aNuTI4)** · **[Play with demo rooms](https://racket-run.vercel.app/?demo=1)** · **[The contract, live on Gno.land mainnet](https://gno.land/r/g1xl2gp6v82f6a3hsgeghtlqnj0hl7jlmy6dugkp/racket/v1)** · [Rules and physics](SPEC.md)
 
 ![The preview that greets a new player: a hand draws two ramps, each one rings another bell, and swapping wood for a spring rings the third](docs/play.gif)
 
@@ -20,7 +20,7 @@ You need no wallet to play, only to add your room. Every bell rings and every ra
 
 1. **[Open the door](https://racket-run.vercel.app/#room).** A five-step preview plays on the real board, then the room is yours to solve.
 2. **[Try to fool the referee](https://racket-run.vercel.app/#referee).** Five sample rooms, four of them bad. Each click asks the live contract, which answers with its reason.
-3. **[Open the contract's own page](https://onyx.testnets.gno.land/r/g1xl2gp6v82f6a3hsgeghtlqnj0hl7jlmy6dugkp/racket/v1).** It draws the tower with a rolling marble on gno.land, without my website.
+3. **[Open the contract's own page](https://gno.land/r/g1xl2gp6v82f6a3hsgeghtlqnj0hl7jlmy6dugkp/racket/v1).** It draws the tower with a rolling marble on gno.land, without my website.
 
 | Step inside | Ring all three |
 |---|---|
@@ -73,7 +73,7 @@ Anyone can build under any room, so the tower can fork. The main run follows the
 Every answer on the site comes from read-only calls that you can make too. With [gnokey](https://docs.gno.land):
 
 ```bash
-gnokey query vm/qeval -remote https://rpc.onyx.testnets.gno.land:443 \
+gnokey query vm/qeval -remote https://rpc.gno.land:443 \
   -data 'gno.land/r/g1xl2gp6v82f6a3hsgeghtlqnj0hl7jlmy6dugkp/racket/v1.Check(0, 2, "26,27,40,38,0;49,52,67,48,0")'
 # data: ("missed bell 1" string)
 ```
@@ -122,7 +122,7 @@ res := marble.Simulate(marble.State{X: 50 * marble.Unit}, ramps, marble.Bells(0,
 - Adding a room costs about half a GNOT, most of it a storage deposit. Playing and watching are free.
 - Ramps are drawn with a mouse or a finger. The keyboard can move, select and delete them, but not draw a new one.
 - gno.land pages can't play sound, so the bells are only heard on the website.
-- The contract is live on the Onyx testnet. The tower there started on 14 December 2026 and is still short.
+- The contract went live on Gno.land mainnet on 16 December 2026, so its tower is still short. The pictures above show the earlier testnet tower, which you can still [visit](https://racket-run.vercel.app/?net=onyx).
 
 ## What is where
 

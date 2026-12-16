@@ -16,7 +16,7 @@ import { signBuild, adenaAvailable, gnowebFormUrl, realmUrl, humanizeReason, pee
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-// the realm's own links name their chain (?chain=gnoland-1); people can use ?net=mainnet
+// the realm's own links name their chain (?chain=gnoland-1); people can use ?net=onyx
 const byChain = Object.keys(CONFIG.networks).find((k) => CONFIG.networks[k].chainId === params.get("chain"));
 const netKey = byChain || (Object.hasOwn(CONFIG.networks, params.get("net") ?? "") ? params.get("net") : CONFIG.defaultNetwork);
 const net = CONFIG.networks[netKey];
