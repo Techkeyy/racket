@@ -346,7 +346,7 @@ dialog::backdrop{background:rgba(21,18,14,.6)}
   .cases{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media (max-width:980px){
-  .g-bar{padding:8px 10px;gap:8px}.g-title{flex-direction:column;align-items:center;gap:3px}.g-title strong{font-size:24px}.g-title span{font-size:11px}
+  .g-bar{padding:8px 10px;gap:8px}.g-title{flex-direction:column;align-items:center;gap:3px}.g-title strong{font-size:24px}.g-title{min-width:0}.g-title span{font-size:11px;line-height:1.25;white-space:normal;text-align:center}
   .g-main{display:flex;flex-direction:column;justify-content:flex-start;gap:0;padding:0 14px 30px}
   .score{height:104px;flex:none}
   .g-board{width:min(100%,calc((100dvh - 330px)*4/3));align-self:center;margin:14px 0 34px;flex:none}

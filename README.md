@@ -24,11 +24,11 @@ You need no wallet to play, only to add your room. Every bell rings and every ra
 
 | Step inside | Ring all three |
 |---|---|
-| ![A painted door, half open, with a sign that says Room 3, nobody's yet](docs/door.png) | ![A solved room: two ramps steer the marble through three bells and the lights are on](docs/room.png) |
-| **The tower, read from the testnet** | **The live contract refusing a bad room** |
-| ![Rooms 1 and 2 stacked, each in its own colour, with the marble rolling through](docs/tower.png) | ![Five sample rooms. One that skips a bell is stamped Refused, with the contract's answer: missed bell 1](docs/referee.png) |
+| ![A painted door, half open, with a sign that says Room 5, nobody's yet](docs/door.png) | ![A solved room: two ramps steer the marble through three bells and the lights are on](docs/room.png) |
+| **The tower, read from mainnet** | **The live contract refusing a bad room** |
+| ![Rooms stacked on top of each other, each in its own colour, as the marble rings a bell in room 2](docs/tower.png) | ![Five sample rooms. One that skips a bell is stamped Refused, with the contract's answer: missed bell 1](docs/referee.png) |
 | **The contract's own page on gno.land** | **On a phone** |
-| ![The realm page on gno.land, showing the same two rooms as an animated picture](docs/gnoweb.png) | <img src="docs/phone.png" width="240" alt="The room on a phone: bells on top, the board, then the tools"> |
+| ![The realm page on gno.land, showing the same tower of four rooms as an animated picture](docs/gnoweb.png) | <img src="docs/phone.png" width="240" alt="The room on a phone: bells on top, the board, then the tools"> |
 
 ## Why this exists
 
@@ -122,7 +122,7 @@ res := marble.Simulate(marble.State{X: 50 * marble.Unit}, ramps, marble.Bells(0,
 - Adding a room costs about half a GNOT, most of it a storage deposit. Playing and watching are free.
 - Ramps are drawn with a mouse or a finger. The keyboard can move, select and delete them, but not draw a new one.
 - gno.land pages can't play sound, so the bells are only heard on the website.
-- The contract went live on Gno.land mainnet on 16 December 2026, so its tower is still short. The pictures above show the earlier testnet tower, which you can still [visit](https://racket-run.vercel.app/?net=onyx).
+- The contract went live on Gno.land mainnet on 16 December 2026, so its tower is still short. The earlier testnet tower is [still there](https://racket-run.vercel.app/?net=onyx).
 
 ## What is where
 
